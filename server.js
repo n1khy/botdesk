@@ -74,13 +74,13 @@ function reqJson(method, urlStr, headers, bodyObj) {
   });
 }
 
-function readBody(req) {
+function readBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     let raw = '';
     let bytes = 0;
     req.on('data', (chunk) => {
       bytes += chunk.length;
-      if (bytes > MAX_BODY_BYTES) {
+      if (bytes > maxBytes) {
         req.destroy();
         reject(new Error('Request body too large'));
         return;
@@ -595,16 +595,19 @@ function createApp(options = {}) {
     return rawText.replace(/^["']|["']$/g, '').slice(0, 2000);
   }
 
-  async function sendDiscordMessage(content, replyToId, sourceLabel = 'manual') {
+  async function sendDiscordMessage(content, replyToId, sourceLabel = 'manual', stickerIds = []) {
     const trimmed = String(content || '').trim();
-    if (!config.discordToken || !trimmed) {
+    const validStickers = Array.isArray(stickerIds) ? stickerIds.filter(isSnowflake).slice(0, 3) : [];
+    if (!config.discordToken || (!trimmed && validStickers.length === 0)) {
       return { ok: false, error: 'Missing Discord token or empty message' };
     }
     if (!state.channelId || !isSnowflake(state.channelId)) {
       return { ok: false, error: 'No valid channel selected' };
     }
     setStatus('sending', `Sending (${sourceLabel})...`);
-    const payload = { content: trimmed.slice(0, 2000) };
+    const payload = {};
+    if (trimmed) payload.content = trimmed.slice(0, 2000);
+    if (validStickers.length > 0) payload.sticker_ids = validStickers;
     if (replyToId && isSnowflake(replyToId)) {
       payload.message_reference = { message_id: String(replyToId) };
     }
@@ -990,7 +993,7 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/test-connection') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         const tokenToTest =
           typeof body.discordToken === 'string' && body.discordToken.trim()
             ? body.discordToken.trim()
@@ -1063,7 +1066,7 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/config') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         const prevToken = config.discordToken;
 
         if (typeof body.discordToken === 'string') {
@@ -1149,7 +1152,7 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/memory') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         if (body.scope === 'server' && isSnowflake(body.id)) {
           if (body.note) memory.servers[body.id] = String(body.note).slice(0, 500);
           else delete memory.servers[body.id];
@@ -1174,13 +1177,13 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/focus') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         const out = await applyNaturalFocus(body.instruction || '');
         return sendJson(res, out.ok ? 200 : 400, out);
       }
 
       if (req.method === 'POST' && u.pathname === '/api/toggle') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         state.aiEnabled = typeof body.enabled === 'boolean' ? body.enabled : !state.aiEnabled;
         pushLog(`AI auto-reply turned ${state.aiEnabled ? 'ON' : 'OFF'}`);
         setStatus(
@@ -1192,7 +1195,7 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/channel') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         if (!isSnowflake(body.channelId)) {
           return sendJson(res, 400, { ok: false, error: 'Invalid channelId' });
         }
@@ -1217,9 +1220,83 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/send') {
-        const body = await readBody(req);
-        const out = await sendDiscordMessage(body.content || '', body.replyTo || null, 'manual');
+        const body = await readBody(req, 12 * 1024 * 1024);
+        const out = await sendDiscordMessage(body.content || '', body.replyTo || null, 'manual', body.stickerIds || []);
         return sendJson(res, out.ok ? 200 : 400, out);
+      }
+
+      if (req.method === 'GET' && u.pathname === '/api/guild-assets') {
+        const gid = u.searchParams.get('guildId') || state.guildId;
+        if (!isSnowflake(gid) || !config.discordToken) {
+          return sendJson(res, 200, { emojis: [], stickers: [] });
+        }
+        const [eRes, sRes] = await Promise.all([
+          requestJson('GET', `https://discord.com/api/v10/guilds/${gid}/emojis`, authHeaders()),
+          requestJson('GET', `https://discord.com/api/v10/guilds/${gid}/stickers`, authHeaders()),
+        ]);
+        const emojis = Array.isArray(eRes.json)
+          ? eRes.json.filter((e) => e.id && e.name).map((e) => ({
+              id: e.id,
+              name: e.name,
+              animated: Boolean(e.animated),
+            }))
+          : [];
+        const stickers = Array.isArray(sRes.json)
+          ? sRes.json.filter((s) => s.id && s.name).map((s) => ({
+              id: s.id,
+              name: s.name,
+              formatType: s.format_type || 1,
+            }))
+          : [];
+        return sendJson(res, 200, { emojis, stickers });
+      }
+
+      if (req.method === 'POST' && u.pathname === '/api/upload') {
+        if (!config.discordToken || !isSnowflake(state.channelId)) {
+          return sendJson(res, 400, { ok: false, error: 'Missing Discord token or valid channel' });
+        }
+        const body = await readBody(req, 12 * 1024 * 1024);
+        const b64 = String(body.dataBase64 || '');
+        if (!b64) return sendJson(res, 400, { ok: false, error: 'Empty file data' });
+        const filename = String(body.filename || 'file.bin').replace(/[^\w.\-]/g, '_').slice(0, 80);
+        const contentType = String(body.contentType || 'application/octet-stream');
+        const buf = Buffer.from(b64, 'base64');
+        if (buf.length > 8 * 1024 * 1024) {
+          return sendJson(res, 413, { ok: false, error: 'File too large (max 8 MB)' });
+        }
+        const form = new FormData();
+        const payload = {};
+        if (body.content && String(body.content).trim()) payload.content = String(body.content).trim().slice(0, 2000);
+        if (body.replyTo && isSnowflake(body.replyTo)) payload.message_reference = { message_id: String(body.replyTo) };
+        form.append('payload_json', JSON.stringify(payload));
+        form.append('files[0]', new Blob([buf], { type: contentType }), filename);
+
+        setStatus('sending', `Uploading ${filename}...`);
+        const upRes = await fetch(`https://discord.com/api/v10/channels/${state.channelId}/messages`, {
+          method: 'POST',
+          headers: { Authorization: `Bot ${config.discordToken}` },
+          body: form,
+        });
+        const upJson = await upRes.json().catch(() => null);
+        if (upRes.ok && upJson) {
+          const fm = formatMsg(upJson, state.botUser?.id || null);
+          if (!state.messages.some((x) => x.id === fm.id)) {
+            state.messages.push(fm);
+            if (state.messages.length > 80) state.messages.shift();
+            broadcast('message', fm);
+          }
+          state.lastId = fm.id;
+          state.usage.manualSent += 1;
+          persistUsage();
+          broadcast('usage', state.usage);
+          pushLog(`[upload] Sent ${filename}`);
+          setStatus('idle', state.aiEnabled ? `Watching ${channelName(state.channelId)}` : 'AI paused — manual mode ready');
+          return sendJson(res, 200, { ok: true, message: fm });
+        }
+        const errMsg = humanizeDiscordError(upRes.status, upJson?.code, upJson?.message);
+        pushLog(`Upload failed (${upRes.status}): ${errMsg}`);
+        setStatus('error', errMsg);
+        return sendJson(res, 400, { ok: false, error: errMsg });
       }
 
       if (req.method === 'DELETE' && u.pathname.startsWith('/api/message/')) {
@@ -1247,7 +1324,7 @@ Rules:
         if (!isSnowflake(msgId) || !isSnowflake(state.channelId)) {
           return sendJson(res, 400, { ok: false, error: 'Invalid message or channel ID' });
         }
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         const out = await requestJson(
           'PATCH',
           `https://discord.com/api/v10/channels/${state.channelId}/messages/${msgId}`,
@@ -1267,7 +1344,7 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/dm') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         const userId = String(body.userId || '').trim();
         if (!isSnowflake(userId)) {
           return sendJson(res, 400, { ok: false, error: 'Enter a valid numeric Discord User ID' });
@@ -1306,7 +1383,7 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/vc/join') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         const gid = String(body.guildId || state.guildId || '');
         const cid = String(body.channelId || state.channelId || '');
         if (!isSnowflake(gid) || !isSnowflake(cid)) {
@@ -1331,7 +1408,7 @@ Rules:
       }
 
       if (req.method === 'POST' && u.pathname === '/api/react') {
-        const body = await readBody(req);
+        const body = await readBody(req, 12 * 1024 * 1024);
         if (!isSnowflake(body.messageId) || !isSnowflake(state.channelId)) {
           return sendJson(res, 400, { ok: false, error: 'Invalid message or channel ID' });
         }

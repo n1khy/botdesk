@@ -252,18 +252,31 @@
     .media-audio { max-width: 320px; height: 38px; border-radius: 8px; }
     .media-sticker { width: 128px; height: 128px; object-fit: contain; }
     .emoji-popover {
-      display: none; position: absolute; bottom: 56px; right: 64px;
+      display: none; position: absolute; bottom: 58px; right: 16px;
       background: #222327; border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 12px; padding: 8px; width: 252px;
-      grid-template-columns: repeat(7, 1fr); gap: 4px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 30;
+      border-radius: 14px; padding: 10px; width: 320px; max-height: 320px;
+      flex-direction: column; gap: 8px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.55); z-index: 30;
     }
-    .emoji-popover.open { display: grid; }
+    .emoji-popover.open { display: flex; }
+    .ep-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #17181b; padding: 3px; border-radius: 8px; }
+    .ep-tab { background: transparent; border: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+    .ep-tab.active { background: #2c2e34; color: #fff; }
+    .ep-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; overflow-y: auto; max-height: 220px; }
+    .ep-grid.stickers { grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .emoji-opt {
-      background: transparent; border: none; font-size: 19px; padding: 4px;
-      border-radius: 6px; cursor: pointer; line-height: 1.2;
+      background: transparent; border: none; font-size: 20px; padding: 4px;
+      border-radius: 6px; cursor: pointer; line-height: 1.2; display: flex; align-items: center; justify-content: center;
     }
     .emoji-opt:hover { background: var(--selected); }
+    .emoji-opt img { width: 26px; height: 26px; object-fit: contain; }
+    .sticker-opt {
+      background: #17181b; border: 1px solid rgba(255,255,255,0.06); border-radius: 8px;
+      padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px;
+      color: var(--muted); font-size: 10px;
+    }
+    .sticker-opt:hover { border-color: var(--accent); color: var(--bright); }
+    .sticker-opt img { width: 64px; height: 64px; object-fit: contain; }
     .embed-card { border-left: 3px solid var(--accent); background: var(--sidebar); padding: 8px 10px; border-radius: 4px; max-width: 380px; font-size: 13px; }
     .actions {
       position: absolute; right: 16px; top: -12px; display: none;
@@ -431,10 +444,19 @@
         <span id="replyText"></span>
         <button class="act-btn" id="clearReply">✕</button>
       </div>
-      <div class="emoji-popover" id="emojiPopover"></div>
+      <div class="emoji-popover" id="emojiPopover">
+        <div class="ep-tabs">
+          <button type="button" class="ep-tab active" data-ep="unicode">Emojis</button>
+          <button type="button" class="ep-tab" data-ep="server">Server</button>
+          <button type="button" class="ep-tab" data-ep="stickers">Stickers</button>
+        </div>
+        <div class="ep-grid" id="epGrid"></div>
+      </div>
       <form class="composer-row" id="sendForm">
+        <input id="fileUpload" type="file" accept="image/*,video/*,audio/*,.gif,.webp,.png,.jpg,.jpeg,.mp4,.webm,.ogg,.mp3,.wav" style="display:none;" />
+        <button id="attachBtn" class="act-btn" type="button" title="Attach image, GIF, video, or voice note" style="font-size:18px;padding:0 6px;">＋</button>
         <input id="manualInput" type="text" placeholder="Message as your bot..." autocomplete="off" />
-        <button id="emojiBtn" class="act-btn" type="button" title="Insert emoji" style="font-size:18px;padding:0 6px;">😊</button>
+        <button id="emojiBtn" class="act-btn" type="button" title="Emojis &amp; Stickers" style="font-size:18px;padding:0 6px;">😊</button>
         <button class="send-btn" type="submit">Send</button>
       </form>
     </div>
@@ -1556,29 +1578,143 @@
     };
     el('toggleBtn').onclick = () => fetch('/api/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !aiEnabled }) });
 
-    // Quick Emoji Picker
-    const QUICK_EMOJIS = ['😂','😭','🔥','❤️','👍','👎','💀','🙏','✨','🎉','👀','😎','🤔','😅','🥺','💯','⚡','✅','❌','🚀','🤖','🎵','🍿','😴','🤝','🫡','🙌','💬'];
+    // Tabbed Emoji / Server Emoji / Sticker Picker + File Upload
+    const QUICK_EMOJIS = ['😂','😭','🔥','❤️','👍','👎','💀','🙏','✨','🎉','👀','😎','🤔','😅','🥺','💯','⚡','✅','❌','🚀','🤖','🎵','🍿','😴','🤝','🫡','🙌','💬','🥰','😤','🤯','🤡','🫶','💎','🌟'];
     const emojiPop = el('emojiPopover');
-    for (const em of QUICK_EMOJIS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'emoji-opt';
-      b.textContent = em;
-      b.onclick = () => {
-        const inp = el('manualInput');
-        inp.value += em;
-        inp.focus();
-        emojiPop.classList.remove('open');
-      };
-      emojiPop.appendChild(b);
+    const epGrid = el('epGrid');
+    let epActive = 'unicode';
+    const guildAssetsCache = {};
+
+    async function getGuildAssets(gid) {
+      if (!gid || gid === '__dms__') return { emojis: [], stickers: [] };
+      if (guildAssetsCache[gid]) return guildAssetsCache[gid];
+      try {
+        const res = await fetch(`/api/guild-assets?guildId=${encodeURIComponent(gid)}`);
+        if (res.ok) {
+          guildAssetsCache[gid] = await res.json();
+          return guildAssetsCache[gid];
+        }
+      } catch {}
+      return { emojis: [], stickers: [] };
     }
+
+    async function renderPickerTab(tab) {
+      epActive = tab;
+      emojiPop.querySelectorAll('.ep-tab').forEach((t) => t.classList.toggle('active', t.dataset.ep === tab));
+      epGrid.innerHTML = '';
+      epGrid.className = 'ep-grid' + (tab === 'stickers' ? ' stickers' : '');
+
+      if (tab === 'unicode') {
+        for (const em of QUICK_EMOJIS) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'emoji-opt';
+          b.textContent = em;
+          b.onclick = () => { const inp = el('manualInput'); inp.value += em; inp.focus(); };
+          epGrid.appendChild(b);
+        }
+        return;
+      }
+
+      epGrid.innerHTML = '<div class="field-hint" style="grid-column:1/-1;padding:8px;text-align:center;">Loading server assets...</div>';
+      const assets = await getGuildAssets(activeGuildId);
+      epGrid.innerHTML = '';
+
+      if (tab === 'server') {
+        if (!assets.emojis.length) {
+          epGrid.innerHTML = '<div class="field-hint" style="grid-column:1/-1;padding:8px;text-align:center;">No custom emojis in this server.</div>';
+          return;
+        }
+        for (const e of assets.emojis) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'emoji-opt';
+          b.title = `:${e.name}:`;
+          const img = document.createElement('img');
+          img.src = `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? 'gif' : 'webp'}?size=48`;
+          img.alt = `:${e.name}:`;
+          b.appendChild(img);
+          b.onclick = () => {
+            const inp = el('manualInput');
+            inp.value += `<${e.animated ? 'a' : ''}:${e.name}:${e.id}> `;
+            inp.focus();
+          };
+          epGrid.appendChild(b);
+        }
+      } else {
+        if (!assets.stickers.length) {
+          epGrid.innerHTML = '<div class="field-hint" style="grid-column:1/-1;padding:8px;text-align:center;">No stickers in this server.</div>';
+          return;
+        }
+        for (const s of assets.stickers) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'sticker-opt';
+          b.title = `Send sticker: ${s.name}`;
+          const img = document.createElement('img');
+          img.src = `https://media.discordapp.net/stickers/${s.id}.png?size=160`;
+          img.alt = s.name;
+          const lbl = document.createElement('span');
+          lbl.textContent = s.name.slice(0, 12);
+          b.appendChild(img);
+          b.appendChild(lbl);
+          b.onclick = async () => {
+            emojiPop.classList.remove('open');
+            await fetch('/api/send', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ content: '', stickerIds: [s.id], replyTo }),
+            });
+            replyTo = null;
+            el('replyChip').style.display = 'none';
+          };
+          epGrid.appendChild(b);
+        }
+      }
+    }
+
+    emojiPop.querySelectorAll('.ep-tab').forEach((t) => {
+      t.onclick = () => renderPickerTab(t.dataset.ep);
+    });
     el('emojiBtn').onclick = (e) => {
       e.stopPropagation();
-      emojiPop.classList.toggle('open');
+      const willOpen = !emojiPop.classList.contains('open');
+      emojiPop.classList.toggle('open', willOpen);
+      if (willOpen) renderPickerTab(epActive);
     };
     document.addEventListener('click', (e) => {
       if (!emojiPop.contains(e.target) && e.target !== el('emojiBtn')) emojiPop.classList.remove('open');
     });
+
+    // Attach image / GIF / video / audio voice note
+    el('attachBtn').onclick = () => el('fileUpload').click();
+    el('fileUpload').onchange = async () => {
+      const file = el('fileUpload').files && el('fileUpload').files[0];
+      el('fileUpload').value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const result = String(reader.result || '');
+        const b64 = result.includes(',') ? result.split(',')[1] : '';
+        if (!b64) return;
+        const caption = el('manualInput').value.trim();
+        el('manualInput').value = '';
+        await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            contentType: file.type || 'application/octet-stream',
+            dataBase64: b64,
+            content: caption,
+            replyTo,
+          }),
+        });
+        replyTo = null;
+        el('replyChip').style.display = 'none';
+      };
+      reader.readAsDataURL(file);
+    };
 
     // AI Auto-Memory viewer (read & forget)
     function renderMemoryList(mem) {
