@@ -50,6 +50,26 @@ cp .env.example .env
 
 On desktop Linux/macOS with Chromium/Brave/Chrome, `./launch.sh` starts the server and opens it in app-window mode.
 
+## Local MCP Server (stdio)
+
+BotDesk includes a zero-dependency local MCP server (`mcp-server.js`) so AI coding clients (Claude Desktop, Cursor, Antigravity, etc.) can control your running BotDesk instance directly:
+
+```json
+{
+  "mcpServers": {
+    "botdesk": {
+      "command": "node",
+      "args": ["/path/to/botdesk/mcp-server.js"],
+      "env": {
+        "BOTDESK_URL": "http://127.0.0.1:4747"
+      }
+    }
+  }
+}
+```
+
+Tools exposed: `botdesk_health`, `botdesk_state`, `botdesk_send`, `botdesk_toggle_ai`, `botdesk_focus`, `botdesk_memory_save`, `botdesk_detect_local_ai`.
+
 ## Tests
 
 ```bash

@@ -6,11 +6,13 @@
   "author": "n1khy",
   "main": "server.js",
   "bin": {
-    "botdesk": "./server.js"
+    "botdesk": "./server.js",
+    "botdesk-mcp": "./mcp-server.js"
   },
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
+    "mcp": "node mcp-server.js",
     "test": "node --test test/*.test.js"
   },
   "engines": {
