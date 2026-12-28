@@ -179,19 +179,22 @@
       border-right: 1px solid var(--border);
     }
     .chat-header {
-      padding: 0 16px;
+      padding: 0 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
+      min-width: 0;
+      overflow: hidden;
       border-bottom: 1px solid var(--border);
     }
-    .chat-title { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--bright); font-size: 15px; min-width: 0; white-space: nowrap; overflow: hidden; }
-    .chat-title > span:first-child { flex-shrink: 0; }
-    .chat-activity { font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-title { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--bright); font-size: 14.5px; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+    .chat-title > span:first-child { flex-shrink: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+    .chat-activity { font-size: 12px; color: var(--muted); font-weight: 400; min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 980px) { .chat-activity { display: none; } }
     .toggle-btn {
-      font-weight: 700; font-size: 12px; cursor: pointer;
-      padding: 6px 12px; border-radius: 6px; border: none; flex-shrink: 0; white-space: nowrap;
+      font-weight: 700; font-size: 11.5px; cursor: pointer;
+      padding: 5px 10px; border-radius: 6px; border: none; flex-shrink: 0; white-space: nowrap;
     }
     .toggle-btn.off { background: #4e5058; color: #f2f3f5; }
     .toggle-btn.on { background: var(--green); color: #fff; }
