@@ -147,6 +147,13 @@ function formatMsg(m, botId) {
           me: Boolean(r.me),
         }))
       : [],
+    stickers: Array.isArray(m.sticker_items)
+      ? m.sticker_items.map((s) => ({
+          id: s.id,
+          name: s.name || 'sticker',
+          formatType: s.format_type || 1,
+        }))
+      : [],
   };
 }
 

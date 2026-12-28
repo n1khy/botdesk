@@ -249,6 +249,21 @@
     .media-wrap { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
     .media-img { max-width: 340px; max-height: 260px; border-radius: 8px; cursor: pointer; }
     .media-vid { max-width: 360px; max-height: 260px; border-radius: 8px; }
+    .media-audio { max-width: 320px; height: 38px; border-radius: 8px; }
+    .media-sticker { width: 128px; height: 128px; object-fit: contain; }
+    .emoji-popover {
+      display: none; position: absolute; bottom: 56px; right: 64px;
+      background: #222327; border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px; padding: 8px; width: 252px;
+      grid-template-columns: repeat(7, 1fr); gap: 4px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 30;
+    }
+    .emoji-popover.open { display: grid; }
+    .emoji-opt {
+      background: transparent; border: none; font-size: 19px; padding: 4px;
+      border-radius: 6px; cursor: pointer; line-height: 1.2;
+    }
+    .emoji-opt:hover { background: var(--selected); }
     .embed-card { border-left: 3px solid var(--accent); background: var(--sidebar); padding: 8px 10px; border-radius: 4px; max-width: 380px; font-size: 13px; }
     .actions {
       position: absolute; right: 16px; top: -12px; display: none;
@@ -411,13 +426,15 @@
       </div>
     </div>
     <div class="messages" id="messages"></div>
-    <div class="composer">
+    <div class="composer" style="position:relative;">
       <div class="reply-chip" id="replyChip">
         <span id="replyText"></span>
         <button class="act-btn" id="clearReply">✕</button>
       </div>
+      <div class="emoji-popover" id="emojiPopover"></div>
       <form class="composer-row" id="sendForm">
         <input id="manualInput" type="text" placeholder="Message as your bot..." autocomplete="off" />
+        <button id="emojiBtn" class="act-btn" type="button" title="Insert emoji" style="font-size:18px;padding:0 6px;">😊</button>
         <button class="send-btn" type="submit">Send</button>
       </form>
     </div>
@@ -940,6 +957,12 @@
           v.src = u;
           v.controls = true;
           media.appendChild(v);
+        } else if ((a.contentType || '').startsWith('audio/') || /\.(ogg|mp3|wav|m4a|opus)$/i.test(a.filename)) {
+          const au = document.createElement('audio');
+          au.className = 'media-audio';
+          au.src = u;
+          au.controls = true;
+          media.appendChild(au);
         } else {
           const link = document.createElement('a');
           link.href = u;
@@ -965,6 +988,15 @@
           ec.innerHTML = `${e.title ? `<strong>${esc(e.title)}</strong><br/>` : ''}${esc(e.description || '')}`;
           media.appendChild(ec);
         }
+      }
+      for (const s of m.stickers || []) {
+        if (!/^\d+$/.test(String(s.id))) continue;
+        const stImg = document.createElement('img');
+        stImg.className = 'media-sticker';
+        stImg.alt = s.name || 'sticker';
+        stImg.title = s.name || 'sticker';
+        stImg.src = `https://media.discordapp.net/stickers/${s.id}.png?size=160`;
+        media.appendChild(stImg);
       }
       if (media.childNodes.length > 0) div.appendChild(media);
 
@@ -1523,6 +1555,30 @@
       if (d.focus) el('focusSummary').textContent = d.focus.summary;
     };
     el('toggleBtn').onclick = () => fetch('/api/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !aiEnabled }) });
+
+    // Quick Emoji Picker
+    const QUICK_EMOJIS = ['😂','😭','🔥','❤️','👍','👎','💀','🙏','✨','🎉','👀','😎','🤔','😅','🥺','💯','⚡','✅','❌','🚀','🤖','🎵','🍿','😴','🤝','🫡','🙌','💬'];
+    const emojiPop = el('emojiPopover');
+    for (const em of QUICK_EMOJIS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'emoji-opt';
+      b.textContent = em;
+      b.onclick = () => {
+        const inp = el('manualInput');
+        inp.value += em;
+        inp.focus();
+        emojiPop.classList.remove('open');
+      };
+      emojiPop.appendChild(b);
+    }
+    el('emojiBtn').onclick = (e) => {
+      e.stopPropagation();
+      emojiPop.classList.toggle('open');
+    };
+    document.addEventListener('click', (e) => {
+      if (!emojiPop.contains(e.target) && e.target !== el('emojiBtn')) emojiPop.classList.remove('open');
+    });
 
     // AI Auto-Memory viewer (read & forget)
     function renderMemoryList(mem) {
