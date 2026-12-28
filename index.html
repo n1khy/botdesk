@@ -272,29 +272,50 @@
     .log-item { color: var(--muted); line-height: 1.3; }
     .log-item span { color: #6d727c; margin-right: 5px; }
 
-    /* Modals */
+    /* Modals — Modern Minimalist */
     .modal-backdrop {
-      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.65);
-      z-index: 50; align-items: center; justify-content: center; padding: 16px;
+      display: none; position: fixed; inset: 0;
+      background: rgba(10, 11, 14, 0.72); backdrop-filter: blur(6px);
+      z-index: 50; align-items: center; justify-content: center; padding: 20px;
     }
     .modal {
-      background: var(--sidebar); border: 1px solid #3f4147; border-radius: 10px;
-      padding: 18px; width: 100%; max-width: 460px; max-height: 92vh; overflow-y: auto;
-      display: flex; flex-direction: column; gap: 12px;
+      background: #222327; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px; padding: 20px 22px; width: 100%; max-width: 460px;
+      max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.55);
     }
     .modal-head { display: flex; justify-content: space-between; align-items: center; }
-    .modal-head strong { color: var(--bright); font-size: 16px; }
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
-    .field input, .field select, .field textarea {
-      background: var(--input); border: 1px solid var(--border); color: var(--bright);
-      padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 13.5px;
+    .modal-head strong { color: #f5f6f8; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+    .seg-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      background: #17181b; padding: 4px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.05);
     }
-    .field-hint { font-size: 11px; color: var(--muted); }
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .seg-tab {
+      background: transparent; border: none; color: var(--muted);
+      font: inherit; font-size: 12.5px; font-weight: 600;
+      padding: 7px 10px; border-radius: 7px; cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .seg-tab:hover { color: var(--bright); }
+    .seg-tab.active { background: #2c2e34; color: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+    .tab-pane { display: none; flex-direction: column; gap: 12px; min-height: 210px; }
+    .tab-pane.active { display: flex; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 500; color: #b5bac1; }
+    .field input, .field select, .field textarea {
+      background: #17181b; border: 1px solid rgba(255,255,255,0.08); color: #f2f3f5;
+      padding: 9px 11px; border-radius: 9px; font: inherit; font-size: 13.5px;
+      transition: border-color .15s, box-shadow .15s; outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px rgba(88,101,242,0.18);
+    }
+    .field-hint { font-size: 11.5px; color: #8b919a; line-height: 1.4; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .err-text { color: #f87171; font-size: 12px; display: none; }
     .ok-text { color: #4ade80; font-size: 12px; display: none; }
-    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06); }
 
     /* Interactive Animated Guide */
     .guide-stage {
@@ -458,98 +479,108 @@
     </div>
   </div>
 
-  <!-- Settings / BYOK Modal -->
+  <!-- Settings / BYOK Modal (Modern Tabbed) -->
   <div id="settingsModal" class="modal-backdrop">
     <form id="settingsForm" class="modal">
       <div class="modal-head">
-        <strong>Settings &amp; API Keys (BYOK)</strong>
+        <strong>Settings</strong>
         <button id="settingsClose" class="act-btn" type="button">✕</button>
       </div>
-      <div class="field-hint">Keys are saved locally to <code>data/config.json</code> (gitignored) and never sent back to the browser in plaintext.</div>
 
-      <div class="field">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <label for="cfgDiscordToken">Discord Bot Token</label>
-          <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#9aa5ff;text-decoration:none;">Create Bot ↗</a>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <input id="cfgDiscordToken" type="password" placeholder="Paste bot token to connect or replace..." autocomplete="off" style="flex:1;" />
-          <button id="testTokenBtn" class="secondary-btn" type="button" style="white-space:nowrap;">Test</button>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <div class="field-hint" id="hintDiscordToken">Not configured</div>
-          <a id="inviteBotLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none;font-size:11px;color:#4ade80;text-decoration:none;white-space:nowrap;">Invite Bot to Server ↗</a>
-        </div>
+      <div class="seg-tabs" role="tablist">
+        <button type="button" class="seg-tab active" data-tab="bot">1. Bot</button>
+        <button type="button" class="seg-tab" data-tab="ai">2. AI</button>
+        <button type="button" class="seg-tab" data-tab="behavior">3. Behavior</button>
       </div>
 
-      <div class="field">
-        <label for="cfgPreset">Quick Provider Preset (1-Click)</label>
-        <select id="cfgPreset"><option value="">— Choose a cloud API or local LLM —</option></select>
-      </div>
-
-      <div class="row-2">
+      <!-- Tab 1: Bot Connection -->
+      <div class="tab-pane active" data-pane="bot">
+        <div class="field-hint">Stored locally in <code>data/config.json</code> (gitignored). Raw tokens are never sent back to the browser.</div>
         <div class="field">
-          <label for="cfgProvider">AI Provider</label>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label for="cfgDiscordToken">Discord Bot Token</label>
+            <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:#9aa5ff;text-decoration:none;">Create Bot ↗</a>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input id="cfgDiscordToken" type="password" placeholder="Paste bot token..." autocomplete="off" style="flex:1;" />
+            <button id="testTokenBtn" class="secondary-btn" type="button" style="white-space:nowrap;">Test</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px;">
+            <div class="field-hint" id="hintDiscordToken">Not configured</div>
+            <a id="inviteBotLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none;font-size:11.5px;color:#4ade80;text-decoration:none;white-space:nowrap;">Invite Bot to Server ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: AI Provider & Key -->
+      <div class="tab-pane" data-pane="ai">
+        <div class="field">
+          <label for="cfgPreset">Quick Provider Preset</label>
+          <select id="cfgPreset"><option value="">— Choose a cloud API or local LLM —</option></select>
+        </div>
+        <div class="field">
+          <label for="cfgProvider">Provider Type</label>
           <select id="cfgProvider">
             <option value="gemini">Google Gemini</option>
             <option value="openai">OpenAI-compatible</option>
           </select>
         </div>
-        <div class="field">
-          <label for="cfgReplyMode">Reply Mode</label>
-          <select id="cfgReplyMode">
-            <option value="auto">Smart auto</option>
-            <option value="mentions">Mentions &amp; replies only</option>
-            <option value="manual">Manual only</option>
-          </select>
+        <div id="geminiFields" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="field">
+            <label for="cfgGeminiKey">Gemini API Key</label>
+            <input id="cfgGeminiKey" type="password" placeholder="AIza..." autocomplete="off" />
+            <div class="field-hint" id="hintGeminiKey">Not configured</div>
+          </div>
+          <div class="field">
+            <label for="cfgGeminiModel">Model</label>
+            <input id="cfgGeminiModel" type="text" placeholder="gemini-2.5-flash-lite" />
+          </div>
+        </div>
+        <div id="openaiFields" style="display:none;flex-direction:column;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="field-hint">Running a local LLM?</span>
+            <button id="detectLocalBtn" class="secondary-btn" type="button" style="padding:5px 10px;font-size:12px;">Detect Local AI</button>
+          </div>
+          <div id="localAiMatches" style="display:none;gap:6px;flex-wrap:wrap;"></div>
+          <div class="field">
+            <label for="cfgOpenaiBaseUrl">API Base URL</label>
+            <input id="cfgOpenaiBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
+          </div>
+          <div class="field">
+            <label for="cfgOpenaiKey">API Key (optional for localhost)</label>
+            <input id="cfgOpenaiKey" type="password" placeholder="sk-..." autocomplete="off" />
+            <div class="field-hint" id="hintOpenaiKey">Not configured</div>
+          </div>
+          <div class="field">
+            <label for="cfgOpenaiModel">Model</label>
+            <input id="cfgOpenaiModel" type="text" placeholder="gpt-4o-mini" />
+          </div>
         </div>
       </div>
 
-      <div class="field">
-        <label for="cfgCooldown">Reply Cooldown (ms)</label>
-        <input id="cfgCooldown" type="number" min="1000" max="300000" step="500" />
-      </div>
-
-      <div id="geminiFields" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="field">
-          <label for="cfgGeminiKey">Gemini API Key</label>
-          <input id="cfgGeminiKey" type="password" placeholder="AIza..." autocomplete="off" />
-          <div class="field-hint" id="hintGeminiKey">Not configured</div>
+      <!-- Tab 3: Behavior & Persona -->
+      <div class="tab-pane" data-pane="behavior">
+        <div class="row-2">
+          <div class="field">
+            <label for="cfgReplyMode">Reply Mode</label>
+            <select id="cfgReplyMode">
+              <option value="auto">Smart auto</option>
+              <option value="mentions">Mentions &amp; replies only</option>
+              <option value="manual">Manual only</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfgCooldown">Cooldown (ms)</label>
+            <input id="cfgCooldown" type="number" min="1000" max="300000" step="500" />
+          </div>
         </div>
         <div class="field">
-          <label for="cfgGeminiModel">Gemini Model</label>
-          <input id="cfgGeminiModel" type="text" placeholder="gemini-2.5-flash-lite" />
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <label for="cfgSystemPrompt">System Prompt</label>
+            <select id="cfgPersona" style="padding:3px 8px;font-size:11.5px;border-radius:7px;"><option value="">Persona preset...</option></select>
+          </div>
+          <textarea id="cfgSystemPrompt" rows="5" placeholder="Describe how your bot should speak..."></textarea>
         </div>
-      </div>
-
-      <div id="openaiFields" style="display:none;flex-direction:column;gap:10px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <span class="field-hint">Using Ollama or LM Studio? Auto-detect with zero API key:</span>
-          <button id="detectLocalBtn" class="secondary-btn" type="button" style="padding:4px 10px;font-size:12px;">Detect Local AI</button>
-        </div>
-        <div id="localAiMatches" style="display:none;gap:6px;flex-wrap:wrap;"></div>
-        <div class="field">
-          <label for="cfgOpenaiBaseUrl">API Base URL</label>
-          <input id="cfgOpenaiBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
-          <div class="field-hint">Works with OpenAI, OpenRouter, Groq, Ollama (<code>http://127.0.0.1:11434/v1</code>), or LM Studio.</div>
-        </div>
-        <div class="field">
-          <label for="cfgOpenaiKey">API Key (optional for localhost)</label>
-          <input id="cfgOpenaiKey" type="password" placeholder="sk-..." autocomplete="off" />
-          <div class="field-hint" id="hintOpenaiKey">Not configured</div>
-        </div>
-        <div class="field">
-          <label for="cfgOpenaiModel">Model</label>
-          <input id="cfgOpenaiModel" type="text" placeholder="gpt-4o-mini" />
-        </div>
-      </div>
-
-      <div class="field">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <label for="cfgSystemPrompt">System Prompt (Persona)</label>
-          <select id="cfgPersona" style="padding:3px 6px;font-size:11px;"><option value="">Persona preset...</option></select>
-        </div>
-        <textarea id="cfgSystemPrompt" rows="4" placeholder="Describe how your bot should speak..."></textarea>
       </div>
 
       <div id="settingsError" class="err-text"></div>
@@ -991,6 +1022,14 @@
     el('dmBtn').onclick = () => openDm('', '');
 
     // Settings Modal
+    document.querySelectorAll('.seg-tab').forEach((btn) => {
+      btn.onclick = () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.seg-tab').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === target));
+      };
+    });
+
     function syncProviderFields() {
       const p = el('cfgProvider').value;
       el('geminiFields').style.display = p === 'gemini' ? 'flex' : 'none';
