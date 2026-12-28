@@ -1223,8 +1223,9 @@ if (require.main === module) {
   const host = process.env.HOST || '127.0.0.1';
   const port = parseInt(process.env.PORT || '4747', 10);
   const app = createApp();
-  app.server.listen(host === 'localhost' ? '127.0.0.1' : host, port, () => {
-    console.log(`[BotDesk] listening on http://${host}:${port}`);
+  const bindHost = host === 'localhost' ? '127.0.0.1' : host;
+  app.server.listen(port, bindHost, () => {
+    console.log(`[BotDesk] listening on http://${bindHost}:${port}`);
     app.startBackground();
   });
   const shutdown = () => {
