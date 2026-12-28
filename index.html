@@ -28,8 +28,16 @@
       color: var(--text);
       height: 100vh;
       display: grid;
-      grid-template-columns: 72px 220px 1fr 330px;
+      grid-template-columns: 72px 220px minmax(0, 1fr) 310px;
       overflow: hidden;
+    }
+    @media (max-width: 1120px) {
+      body { grid-template-columns: 64px 190px minmax(0, 1fr); }
+      aside { display: none; }
+    }
+    @media (max-width: 720px) {
+      body { grid-template-columns: minmax(0, 1fr); }
+      .server-rail, .channel-sidebar { display: none; }
     }
 
     /* 1. Server Rail */
