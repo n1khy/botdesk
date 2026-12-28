@@ -162,6 +162,7 @@ function createApp(options = {}) {
   const configPath = path.join(dataDir, 'config.json');
   const dmsPath = path.join(dataDir, 'dms.json');
   const memoryPath = path.join(dataDir, 'memory.json');
+  const usagePath = path.join(dataDir, 'usage.json');
   const pollIntervalMs =
     options.pollIntervalMs || Math.max(1000, parseInt(process.env.POLL_INTERVAL_MS || '3000', 10) || 3000);
   const requestJson = options.requestJson || reqJson;
@@ -180,6 +181,32 @@ function createApp(options = {}) {
   function loadSavedDms() {
     const d = readJsonFile(dmsPath, []);
     return Array.isArray(d) ? d : [];
+  }
+
+  function defaultUsage() {
+    return {
+      requests: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      estimatedUsd: 0,
+      skips: 0,
+      manualSent: 0,
+      errors: 0,
+      unpricedRequests: 0,
+    };
+  }
+
+  function loadSavedUsage() {
+    const u = readJsonFile(usagePath, null);
+    if (!u || typeof u !== 'object') return defaultUsage();
+    return { ...defaultUsage(), ...u };
+  }
+
+  function persistUsage() {
+    try {
+      writeJsonFile(usagePath, state.usage);
+    } catch {}
   }
 
   const memory = loadMemory();
@@ -204,16 +231,7 @@ function createApp(options = {}) {
     rateLimitedUntil: 0,
     messages: [],
     logs: [],
-    usage: {
-      requests: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
-      estimatedUsd: 0,
-      skips: 0,
-      manualSent: 0,
-      errors: 0,
-    },
+    usage: loadSavedUsage(),
   };
 
   const sseClients = new Set();
@@ -473,7 +491,12 @@ function createApp(options = {}) {
     state.usage.inputTokens += inTok;
     state.usage.outputTokens += outTok;
     state.usage.totalTokens += inTok + outTok;
-    state.usage.estimatedUsd += estimateCostUsd(model, inTok, outTok);
+    const cost = estimateCostUsd(model, inTok, outTok);
+    state.usage.estimatedUsd += cost;
+    if (cost === 0 && !String(config.openaiBaseUrl || '').includes('127.0.0.1') && !String(config.openaiBaseUrl || '').includes('localhost')) {
+      if (inTok > 0 || outTok > 0) state.usage.unpricedRequests = (state.usage.unpricedRequests || 0) + 1;
+    }
+    persistUsage();
     broadcast('usage', state.usage);
   }
 
@@ -1071,6 +1094,14 @@ Rules:
         sseClients.add(res);
         req.on('close', () => sseClients.delete(res));
         return;
+      }
+
+      if (req.method === 'POST' && u.pathname === '/api/usage/reset') {
+        state.usage = defaultUsage();
+        persistUsage();
+        broadcast('usage', state.usage);
+        pushLog('Usage counters reset');
+        return sendJson(res, 200, { ok: true, usage: state.usage });
       }
 
       if (req.method === 'GET' && u.pathname === '/api/memory') {

@@ -407,7 +407,10 @@
     <div class="card">
       <h3>
         <span>AI Credits &amp; Usage</span>
-        <button id="openSettingsInline" class="act-btn" style="font-size:11px;color:#9aa5ff;" type="button">Keys ⚙</button>
+        <span style="display:flex;gap:4px;">
+          <button id="resetUsageBtn" class="act-btn" style="font-size:11px;color:var(--muted);" type="button" title="Reset usage counters">Reset</button>
+          <button id="openSettingsInline" class="act-btn" style="font-size:11px;color:#9aa5ff;" type="button">Keys ⚙</button>
+        </span>
       </h3>
       <div class="stat-grid">
         <div class="stat"><div class="val" id="uCost">$0.00000</div><div class="lbl">Est. Cost</div></div>
@@ -720,7 +723,8 @@
     }
 
     function renderUsage(u) {
-      el('uCost').textContent = '$' + (u.estimatedUsd || 0).toFixed(5);
+      const cost = u.estimatedUsd || 0;
+      el('uCost').textContent = (u.unpricedRequests > 0 ? '~' : '') + '$' + cost.toFixed(5);
       el('uReq').textContent = u.requests || 0;
       el('uTok').textContent = u.totalTokens || 0;
       el('uMan').textContent = u.manualSent || 0;
@@ -1206,6 +1210,14 @@
 
     el('settingsBtn').onclick = openSettings;
     el('openSettingsInline').onclick = openSettings;
+    el('resetUsageBtn').onclick = async () => {
+      if (!confirm('Reset all usage counters?')) return;
+      const res = await fetch('/api/usage/reset', { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        renderUsage(data.usage || {});
+      }
+    };
     el('settingsClose').onclick = el('settingsCancel').onclick = () => { el('settingsModal').style.display = 'none'; };
 
     // Animated Setup Guide
