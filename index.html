@@ -177,6 +177,17 @@
       grid-template-rows: 48px 1fr auto;
       min-height: 0;
       border-right: 1px solid var(--border);
+      position: relative;
+    }
+    .chat-col.drag-over::after {
+      content: "Drop image, GIF, video, or audio file to send";
+      position: absolute; inset: 10px; z-index: 40;
+      background: rgba(88, 101, 242, 0.16);
+      border: 2px dashed var(--accent);
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      color: #f2f3f5; font-weight: 700; font-size: 16px;
+      backdrop-filter: blur(4px); pointer-events: none;
     }
     .chat-header {
       padding: 0 14px;
@@ -1689,11 +1700,8 @@
       if (!emojiPop.contains(e.target) && e.target !== el('emojiBtn')) emojiPop.classList.remove('open');
     });
 
-    // Attach image / GIF / video / audio voice note
-    el('attachBtn').onclick = () => el('fileUpload').click();
-    el('fileUpload').onchange = async () => {
-      const file = el('fileUpload').files && el('fileUpload').files[0];
-      el('fileUpload').value = '';
+    // Attach image / GIF / video / audio voice note (button + drag & drop)
+    async function uploadFileObject(file) {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async () => {
@@ -1717,7 +1725,29 @@
         el('replyChip').style.display = 'none';
       };
       reader.readAsDataURL(file);
+    }
+    el('attachBtn').onclick = () => el('fileUpload').click();
+    el('fileUpload').onchange = () => {
+      const file = el('fileUpload').files && el('fileUpload').files[0];
+      el('fileUpload').value = '';
+      uploadFileObject(file);
     };
+    const chatCol = document.querySelector('.chat-col');
+    if (chatCol) {
+      chatCol.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        chatCol.classList.add('drag-over');
+      });
+      chatCol.addEventListener('dragleave', (e) => {
+        if (e.target === chatCol) chatCol.classList.remove('drag-over');
+      });
+      chatCol.addEventListener('drop', (e) => {
+        e.preventDefault();
+        chatCol.classList.remove('drag-over');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) uploadFileObject(file);
+      });
+    }
 
     // AI Auto-Memory viewer (read & forget)
     function renderMemoryList(mem) {
