@@ -7,12 +7,13 @@ No hardcoded servers, no hardcoded tokens, no cloud backend. Paste your own Disc
 ## Features
 
 - **Manual bot chat** — browse servers, text/voice channels, and DMs; send, reply, edit, delete, and react as your bot in real time (SSE).
-- **BYOK AI auto-reply** — toggle auto-reply on/off per session with configurable cooldown and system prompt:
-  - **Google Gemini** (`gemini-2.5-flash-lite`, `gemini-2.5-flash`, `gemini-2.0-flash`, etc.)
-  - **Any OpenAI-compatible API** (OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM) via custom base URL and model.
+- **BYOK AI auto-reply** — 16 one-click provider presets with configurable cooldown, **Reply Mode** (`Smart auto`, `Mentions & replies only`, or `Manual only`), and 5 swappable **Persona presets**:
+  - **9 Cloud APIs:** Google Gemini, OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Together AI, Fireworks AI, xAI (Grok).
+  - **7 Local LLMs (no key):** Ollama (`11434`), LM Studio (`1234`), Jan (`1337`), vLLM (`8000`), LocalAI (`8080`), llama.cpp (`8080`), KoboldCpp (`5001`) — auto-detected in parallel.
 - **Natural-language Focus** — type instructions like `"only general in my server"` or `"pause AI"` to restrict or switch active channels.
+- **Context memory UI** — add, view, and delete per-server, per-channel, and per-user notes directly from the right sidebar (injected into AI context).
 - **Voice channels** — join and leave voice channels via Discord Gateway (`op 4`).
-- **Context memory** — optional per-server, per-channel, and per-user notes stored locally via `/api/memory`.
+- **Human-readable Discord error hints** — plain-English troubleshooting for `401`, `403`, `404`, `429`, `Missing Access`, `Missing Permissions`, `Cannot DM user`, and disabled **Message Content Intent**.
 - **Usage & cost estimates** — tracks requests, token counts, skips, manual sends, errors, and approximate USD spend.
 - **Built-in animated setup guide** — click **Guide ?** in the top bar (or **Watch Setup Guide** on first run) for an auto-playing 4-step visual walkthrough covering bot creation, token testing, server invite, and AI setup.
 - **Local-only security** — binds to `127.0.0.1` by default, saves keys to gitignored `data/config.json` with `0600` permissions, validates Discord snowflake IDs, and never sends raw tokens back to the browser.
