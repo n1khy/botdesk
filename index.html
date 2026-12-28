@@ -1,0 +1,1067 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BotDesk — Discord Bot Desktop Client</title>
+  <style>
+    :root {
+      --rail: #1e1f22;
+      --sidebar: #2b2d31;
+      --bg: #313338;
+      --hover: #2e3035;
+      --selected: #404249;
+      --input: #383a40;
+      --border: #232428;
+      --text: #dbdee1;
+      --bright: #f2f3f5;
+      --muted: #949ba4;
+      --green: #23a55a;
+      --red: #da373c;
+      --accent: #5865f2;
+      --amber: #f0b232;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "gg sans", Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: grid;
+      grid-template-columns: 72px 220px 1fr 330px;
+      overflow: hidden;
+    }
+
+    /* 1. Server Rail */
+    .server-rail {
+      background: var(--rail);
+      padding: 12px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      overflow-y: auto;
+    }
+    .guild-btn {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      border-radius: 24px;
+      background: var(--bg);
+      color: var(--bright);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      overflow: visible;
+      transition: border-radius .15s, background .15s;
+      flex-shrink: 0;
+    }
+    .guild-btn img { width: 48px; height: 48px; border-radius: inherit; object-fit: cover; }
+    .guild-btn:hover, .guild-btn.active { border-radius: 16px; background: var(--accent); }
+    .guild-btn::before {
+      content: "";
+      position: absolute;
+      left: -12px;
+      width: 4px;
+      height: 0;
+      border-radius: 0 4px 4px 0;
+      background: #fff;
+      transition: height .15s;
+    }
+    .guild-btn:hover::before { height: 20px; }
+    .guild-btn.active::before { height: 40px; }
+    .rail-sep { width: 32px; height: 2px; background: #35363c; border-radius: 1px; margin: 2px 0; flex-shrink: 0; }
+
+    /* 2. Channel Sidebar */
+    .channel-sidebar {
+      background: var(--sidebar);
+      display: grid;
+      grid-template-rows: 48px 1fr 56px;
+      min-height: 0;
+      border-right: 1px solid var(--border);
+    }
+    .guild-header {
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--bright);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .channel-list { overflow-y: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; }
+    .ch-cat {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      color: var(--muted);
+      padding: 10px 8px 4px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    .ch-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 14px;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      text-align: left;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+    }
+    .ch-item:hover { background: var(--hover); color: var(--text); }
+    .ch-item.active { background: var(--selected); color: var(--bright); font-weight: 500; }
+    .ch-icon { opacity: .8; font-size: 14px; width: 16px; text-align: center; flex-shrink: 0; }
+    .user-panel {
+      background: #232428;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .user-info { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .self-av {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: var(--accent); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 13px; position: relative; flex-shrink: 0;
+      overflow: visible;
+    }
+    .self-av img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+    .status-dot {
+      position: absolute; right: -2px; bottom: -2px;
+      width: 11px; height: 11px; border-radius: 50%;
+      border: 2px solid #232428; background: var(--green);
+    }
+    .status-dot.thinking, .status-dot.sending, .status-dot.polling { background: var(--amber); animation: pulse 1s infinite; }
+    .status-dot.error { background: var(--red); }
+    .status-dot.setup { background: #80848e; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+    .user-meta { min-width: 0; }
+    .user-name { font-size: 13px; font-weight: 600; color: var(--bright); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .icon-btn {
+      background: transparent; border: none; color: var(--muted);
+      font-size: 16px; cursor: pointer; padding: 5px 6px; border-radius: 4px; flex-shrink: 0;
+    }
+    .icon-btn:hover { background: var(--hover); color: var(--bright); }
+
+    /* 3. Center Chat */
+    .chat-col {
+      display: grid;
+      grid-template-rows: 48px 1fr auto;
+      min-height: 0;
+      border-right: 1px solid var(--border);
+    }
+    .chat-header {
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .chat-title { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--bright); font-size: 15px; min-width: 0; }
+    .chat-activity { font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .toggle-btn {
+      font-weight: 700; font-size: 12px; cursor: pointer;
+      padding: 6px 12px; border-radius: 6px; border: none; flex-shrink: 0;
+    }
+    .toggle-btn.off { background: #4e5058; color: #f2f3f5; }
+    .toggle-btn.on { background: var(--green); color: #fff; }
+    .messages { overflow-y: auto; padding: 12px 0; display: flex; flex-direction: column; gap: 2px; }
+    .empty-state {
+      margin: auto; max-width: 420px; text-align: center; padding: 28px;
+      background: var(--sidebar); border: 1px solid var(--border); border-radius: 12px;
+    }
+    .empty-state h2 { color: var(--bright); font-size: 18px; margin-bottom: 8px; }
+    .empty-state p { color: var(--muted); font-size: 13.5px; line-height: 1.5; margin-bottom: 14px; }
+    .msg {
+      position: relative; padding: 6px 16px 6px 68px; min-height: 48px;
+      flex-shrink: 0; transition: background .08s;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #1e1f22; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #141517; }
+    .msg:hover { background: var(--hover); }
+    .msg.self { background: rgba(88,101,242,.08); }
+    .msg.self:hover { background: rgba(88,101,242,.14); }
+    .avatar {
+      position: absolute; left: 16px; top: 8px;
+      width: 40px; height: 40px; border-radius: 50%; object-fit: cover;
+      background: var(--accent); color: #fff;
+      display: flex; align-items: center; justify-content: center; font-weight: 700;
+    }
+    .reply-preview {
+      font-size: 12px; color: var(--muted); margin-bottom: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .reply-preview::before { content: "↱ "; color: var(--muted); }
+    .msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+    .msg-author { font-weight: 600; font-size: 14.5px; color: var(--bright); }
+    .msg.self .msg-author { color: #9aa5ff; }
+    .bot-tag { background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 4px; border-radius: 3px; }
+    .msg-ts { font-size: 11px; color: var(--muted); }
+    .msg-body { font-size: 14.5px; line-height: 1.4; word-break: break-word; }
+    .msg-body a { color: #00a8fc; text-decoration: none; }
+    .msg-body a:hover { text-decoration: underline; }
+    .d-emoji { width: 22px; height: 22px; vertical-align: -5px; }
+    .mention { background: rgba(88,101,242,.28); color: #c9cdfb; padding: 0 3px; border-radius: 3px; }
+    .media-wrap { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+    .media-img { max-width: 340px; max-height: 260px; border-radius: 8px; cursor: pointer; }
+    .media-vid { max-width: 360px; max-height: 260px; border-radius: 8px; }
+    .embed-card { border-left: 3px solid var(--accent); background: var(--sidebar); padding: 8px 10px; border-radius: 4px; max-width: 380px; font-size: 13px; }
+    .actions {
+      position: absolute; right: 16px; top: -12px; display: none;
+      background: var(--sidebar); border: 1px solid #3f4147; border-radius: 6px;
+      padding: 2px; gap: 2px; box-shadow: 0 2px 8px rgba(0,0,0,.35); z-index: 5;
+    }
+    .msg:hover .actions { display: flex; }
+    .act-btn {
+      background: transparent; border: none; padding: 4px 6px; font-size: 13px;
+      cursor: pointer; border-radius: 4px; color: var(--text);
+    }
+    .act-btn:hover { background: var(--selected); }
+    .act-btn.del:hover { background: var(--red); color: #fff; }
+    .composer { padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+    .reply-chip {
+      font-size: 12px; color: #c9cdfb; display: none; align-items: center; justify-content: space-between;
+      background: var(--sidebar); padding: 5px 10px; border-radius: 6px; border-left: 3px solid var(--accent);
+    }
+    .composer-row { display: flex; gap: 8px; background: var(--input); border-radius: 8px; padding: 6px 8px; }
+    .composer-row input {
+      flex: 1; background: transparent; border: none; outline: none;
+      color: var(--bright); font-size: 14.5px; padding: 6px;
+    }
+    .send-btn { background: var(--accent); color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 7px 16px; border-radius: 6px; }
+    .send-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .secondary-btn {
+      background: transparent; border: 1px solid #3f4147; color: var(--text);
+      padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    }
+    .secondary-btn:hover { background: var(--hover); color: var(--bright); }
+
+    /* 4. Right Inspector */
+    aside { background: var(--sidebar); padding: 12px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+    .card { background: var(--rail); border-radius: 8px; padding: 11px; }
+    .card h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .stat { background: var(--sidebar); border-radius: 6px; padding: 7px; }
+    .stat .val { font-size: 15px; font-weight: 700; color: var(--bright); }
+    .stat .lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .logs { display: flex; flex-direction: column; gap: 5px; font-size: 12px; max-height: 360px; overflow-y: auto; }
+    .log-item { color: var(--muted); line-height: 1.3; }
+    .log-item span { color: #6d727c; margin-right: 5px; }
+
+    /* Modals */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.65);
+      z-index: 50; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      background: var(--sidebar); border: 1px solid #3f4147; border-radius: 10px;
+      padding: 18px; width: 100%; max-width: 460px; max-height: 92vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; }
+    .modal-head strong { color: var(--bright); font-size: 16px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .field input, .field select, .field textarea {
+      background: var(--input); border: 1px solid var(--border); color: var(--bright);
+      padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 13.5px;
+    }
+    .field-hint { font-size: 11px; color: var(--muted); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .err-text { color: #f87171; font-size: 12px; display: none; }
+    .ok-text { color: #4ade80; font-size: 12px; display: none; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <nav class="server-rail" id="serverRail"></nav>
+
+  <section class="channel-sidebar">
+    <div class="guild-header" id="guildHeader">BotDesk</div>
+    <div class="channel-list" id="channelList"></div>
+    <div class="user-panel">
+      <div class="user-info">
+        <div class="self-av" id="selfAv">B<div id="statusDot" class="status-dot setup"></div></div>
+        <div class="user-meta">
+          <div class="user-name" id="selfName">BotDesk</div>
+          <div class="user-sub" id="selfSub">Not connected</div>
+        </div>
+      </div>
+      <button id="dmBtn" class="icon-btn" title="New DM by User ID">+</button>
+      <button id="settingsBtn" class="icon-btn" title="Settings &amp; API Keys">⚙</button>
+    </div>
+  </section>
+
+  <section class="chat-col">
+    <div class="chat-header">
+      <div class="chat-title">
+        <span id="activeChTitle"># welcome</span>
+        <span class="chat-activity" id="activityBar">Connecting...</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="vcBtn" class="toggle-btn off" style="display:none;background:var(--accent);">Join VC</button>
+        <button id="toggleBtn" class="toggle-btn off">AI CHAT: OFF</button>
+      </div>
+    </div>
+    <div class="messages" id="messages"></div>
+    <div class="composer">
+      <div class="reply-chip" id="replyChip">
+        <span id="replyText"></span>
+        <button class="act-btn" id="clearReply">✕</button>
+      </div>
+      <form class="composer-row" id="sendForm">
+        <input id="manualInput" type="text" placeholder="Message as your bot..." autocomplete="off" />
+        <button class="send-btn" type="submit">Send</button>
+      </form>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h3>
+        <span>AI Credits &amp; Usage</span>
+        <button id="openSettingsInline" class="act-btn" style="font-size:11px;color:#9aa5ff;" type="button">Keys ⚙</button>
+      </h3>
+      <div class="stat-grid">
+        <div class="stat"><div class="val" id="uCost">$0.00000</div><div class="lbl">Est. Cost</div></div>
+        <div class="stat"><div class="val" id="uReq">0</div><div class="lbl">AI Replies</div></div>
+        <div class="stat"><div class="val" id="uTok">0</div><div class="lbl">Tokens</div></div>
+        <div class="stat"><div class="val" id="uMan">0</div><div class="lbl">Manual Sent</div></div>
+        <div class="stat"><div class="val" id="uSkip">0</div><div class="lbl">Skipped</div></div>
+        <div class="stat"><div class="val" id="uErr">0</div><div class="lbl">Errors</div></div>
+      </div>
+      <div style="margin-top:8px;font-size:11px;color:var(--muted)" id="modelInfo">Model: —</div>
+    </div>
+    <div class="card">
+      <h3>AI Focus (Natural Language)</h3>
+      <div id="focusSummary" style="font-size:12px;color:#c9cdfb;margin-bottom:8px;line-height:1.35;">All channels (no focus filter)</div>
+      <form id="focusForm" style="display:flex;flex-direction:column;gap:6px;">
+        <textarea id="focusInput" rows="3" placeholder="e.g. only general in my server, or pause AI" style="width:100%;resize:vertical;background:var(--input);border:1px solid var(--border);color:var(--bright);padding:8px 10px;border-radius:6px;font:inherit;font-size:13px;"></textarea>
+        <div style="display:flex;gap:6px;">
+          <button class="send-btn" type="submit" style="flex:1;padding:7px 12px;font-size:13px;">Apply Focus</button>
+          <button id="focusClear" type="button" class="secondary-btn">Clear</button>
+        </div>
+      </form>
+    </div>
+    <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:140px;">
+      <h3>Bot Activity</h3>
+      <div class="logs" id="logs"></div>
+    </div>
+  </aside>
+
+  <!-- DM Modal -->
+  <div id="dmModal" class="modal-backdrop">
+    <div class="modal" style="max-width:380px;">
+      <div class="modal-head">
+        <strong id="dmModalTitle">Direct Message</strong>
+        <button id="dmClose" class="act-btn">✕</button>
+      </div>
+      <div class="field">
+        <label for="dmUserId">Discord User ID</label>
+        <input id="dmUserId" type="text" placeholder="123456789012345678" />
+      </div>
+      <div class="field">
+        <label for="dmMessage">Message (optional)</label>
+        <input id="dmMessage" type="text" placeholder="Leave blank to just open the DM" />
+      </div>
+      <div id="dmError" class="err-text"></div>
+      <div class="modal-foot">
+        <button id="dmCancel" class="secondary-btn" type="button">Cancel</button>
+        <button id="dmSubmit" class="send-btn" type="button">Open / Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings / BYOK Modal -->
+  <div id="settingsModal" class="modal-backdrop">
+    <form id="settingsForm" class="modal">
+      <div class="modal-head">
+        <strong>Settings &amp; API Keys (BYOK)</strong>
+        <button id="settingsClose" class="act-btn" type="button">✕</button>
+      </div>
+      <div class="field-hint">Keys are saved locally to <code>data/config.json</code> (gitignored) and never sent back to the browser in plaintext.</div>
+
+      <div class="field">
+        <label for="cfgDiscordToken">Discord Bot Token</label>
+        <input id="cfgDiscordToken" type="password" placeholder="Paste bot token to connect or replace..." autocomplete="off" />
+        <div class="field-hint" id="hintDiscordToken">Not configured</div>
+      </div>
+
+      <div class="row-2">
+        <div class="field">
+          <label for="cfgProvider">AI Provider</label>
+          <select id="cfgProvider">
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI-compatible</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cfgCooldown">Reply Cooldown (ms)</label>
+          <input id="cfgCooldown" type="number" min="1000" max="300000" step="500" />
+        </div>
+      </div>
+
+      <div id="geminiFields" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="field">
+          <label for="cfgGeminiKey">Gemini API Key</label>
+          <input id="cfgGeminiKey" type="password" placeholder="AIza..." autocomplete="off" />
+          <div class="field-hint" id="hintGeminiKey">Not configured</div>
+        </div>
+        <div class="field">
+          <label for="cfgGeminiModel">Gemini Model</label>
+          <input id="cfgGeminiModel" type="text" placeholder="gemini-2.5-flash-lite" />
+        </div>
+      </div>
+
+      <div id="openaiFields" style="display:none;flex-direction:column;gap:10px;">
+        <div class="field">
+          <label for="cfgOpenaiBaseUrl">API Base URL</label>
+          <input id="cfgOpenaiBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
+          <div class="field-hint">Works with OpenAI, OpenRouter, Groq, Ollama (<code>http://127.0.0.1:11434/v1</code>), or LM Studio.</div>
+        </div>
+        <div class="field">
+          <label for="cfgOpenaiKey">API Key (optional for localhost)</label>
+          <input id="cfgOpenaiKey" type="password" placeholder="sk-..." autocomplete="off" />
+          <div class="field-hint" id="hintOpenaiKey">Not configured</div>
+        </div>
+        <div class="field">
+          <label for="cfgOpenaiModel">Model</label>
+          <input id="cfgOpenaiModel" type="text" placeholder="gpt-4o-mini" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="cfgSystemPrompt">System Prompt (Persona)</label>
+        <textarea id="cfgSystemPrompt" rows="4" placeholder="Describe how your bot should speak..."></textarea>
+      </div>
+
+      <div id="settingsError" class="err-text"></div>
+      <div id="settingsOk" class="ok-text"></div>
+      <div class="modal-foot">
+        <button id="settingsCancel" class="secondary-btn" type="button">Close</button>
+        <button id="settingsSave" class="send-btn" type="submit">Save &amp; Apply</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    let replyTo = null;
+    let aiEnabled = false;
+    let allGuilds = [];
+    let allDms = [];
+    let activeGuildId = null;
+    let activeChannelId = null;
+    let activeChannelKind = 'text';
+    let voiceState = { connected: false, guildId: null, channelId: null, channelName: null };
+    let currentConfig = null;
+    let currentBotUser = null;
+
+    const esc = (s) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    function safeHttpUrl(url) {
+      try {
+        const u = new URL(url);
+        return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function renderBotUser(botUser) {
+      currentBotUser = botUser || null;
+      const av = el('selfAv');
+      const dotClass = el('statusDot').className;
+      av.innerHTML = '';
+      if (botUser && botUser.avatar && safeHttpUrl(botUser.avatar)) {
+        const img = document.createElement('img');
+        img.src = botUser.avatar;
+        img.alt = '';
+        av.appendChild(img);
+      } else {
+        av.textContent = (botUser?.username || 'B').slice(0, 1).toUpperCase();
+      }
+      const dot = document.createElement('div');
+      dot.id = 'statusDot';
+      dot.className = dotClass;
+      av.appendChild(dot);
+      el('selfName').textContent = botUser?.username || 'BotDesk';
+    }
+
+    function renderVoice() {
+      const b = el('vcBtn');
+      const isActiveVc = voiceState.connected && voiceState.channelId === activeChannelId;
+      if (activeChannelKind === 'voice' || voiceState.connected) {
+        b.style.display = '';
+        if (isActiveVc || (voiceState.connected && activeChannelKind !== 'voice')) {
+          b.textContent = 'Leave VC';
+          b.style.background = 'var(--red)';
+        } else {
+          b.textContent = 'Join VC';
+          b.style.background = 'var(--green)';
+        }
+      } else {
+        b.style.display = 'none';
+      }
+      if (!currentBotUser) {
+        el('selfSub').textContent = 'Not connected';
+      } else if (voiceState.connected) {
+        el('selfSub').textContent = 'In VC';
+      } else {
+        el('selfSub').textContent = aiEnabled ? 'AI active' : 'AI paused';
+      }
+    }
+
+    function formatContent(m) {
+      let html = esc(m.content || '');
+      html = html.replace(/&lt;(a?):([a-zA-Z0-9_]+):(\d+)&gt;/g, (_, a, n, id) =>
+        `<img class="d-emoji" alt=":${esc(n)}:" title=":${esc(n)}:" src="https://cdn.discordapp.com/emojis/${id}.${a ? 'gif' : 'webp'}?size=44" />`);
+      html = html.replace(/&lt;@!?(\d+)&gt;/g, (_, id) =>
+        `<span class="mention">@${esc((m.mentions && m.mentions[id]) || id.slice(-4))}</span>`);
+      html = html.replace(/(https?:\/\/[^\s<]+)/g, (match) => {
+        const href = match.replace(/&amp;/g, '&');
+        return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${match}</a>`;
+      });
+      return html;
+    }
+
+    function renderToggle(on) {
+      aiEnabled = Boolean(on);
+      const b = el('toggleBtn');
+      b.textContent = aiEnabled ? 'AI CHAT: ON' : 'AI CHAT: OFF';
+      b.className = 'toggle-btn ' + (aiEnabled ? 'on' : 'off');
+      renderVoice();
+    }
+
+    function renderStatus(s, activity) {
+      el('statusDot').className = 'status-dot ' + (s || 'idle');
+      if (activity) el('activityBar').textContent = '· ' + activity;
+    }
+
+    function renderUsage(u) {
+      el('uCost').textContent = '$' + (u.estimatedUsd || 0).toFixed(5);
+      el('uReq').textContent = u.requests || 0;
+      el('uTok').textContent = u.totalTokens || 0;
+      el('uMan').textContent = u.manualSent || 0;
+      el('uSkip').textContent = u.skips || 0;
+      el('uErr').textContent = u.errors || 0;
+    }
+
+    function renderRail() {
+      const rail = el('serverRail');
+      rail.innerHTML = '';
+      const dmBtn = document.createElement('button');
+      dmBtn.className = 'guild-btn' + (activeGuildId === '__dms__' ? ' active' : '');
+      dmBtn.title = 'Direct Messages';
+      dmBtn.textContent = 'DM';
+      dmBtn.onclick = () => {
+        activeGuildId = '__dms__';
+        renderRail();
+        renderChannels();
+      };
+      rail.appendChild(dmBtn);
+
+      const sep = document.createElement('div');
+      sep.className = 'rail-sep';
+      rail.appendChild(sep);
+
+      for (const g of allGuilds) {
+        const b = document.createElement('button');
+        b.className = 'guild-btn' + (g.id === activeGuildId ? ' active' : '');
+        b.title = g.name;
+        if (g.icon && /^\d+$/.test(String(g.id)) && /^[a-zA-Z0-9_]+$/.test(String(g.icon))) {
+          const img = document.createElement('img');
+          img.src = `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=64`;
+          img.alt = '';
+          b.appendChild(img);
+        } else {
+          b.textContent = String(g.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+        }
+        b.onclick = () => {
+          activeGuildId = g.id;
+          renderRail();
+          renderChannels();
+        };
+        rail.appendChild(b);
+      }
+    }
+
+    async function switchChannel(chId, label, kind = 'text') {
+      activeChannelId = chId;
+      activeChannelKind = kind;
+      el('activeChTitle').textContent = label;
+      el('manualInput').placeholder = `Message ${label}`;
+      renderChannels();
+      renderVoice();
+      await fetch('/api/channel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guildId: activeGuildId, channelId: chId }),
+      });
+    }
+
+    function renderChannels() {
+      const list = el('channelList');
+      list.innerHTML = '';
+      if (activeGuildId === '__dms__') {
+        el('guildHeader').textContent = 'Direct Messages';
+        if (allDms.length === 0) {
+          const p = document.createElement('div');
+          p.className = 'ch-cat';
+          p.textContent = 'Click + below or ✉ on a msg';
+          list.appendChild(p);
+          return;
+        }
+        for (const dm of allDms) {
+          const b = document.createElement('button');
+          b.className = 'ch-item' + (dm.id === activeChannelId ? ' active' : '');
+          b.innerHTML = `<span class="ch-icon">@</span><span>${esc(dm.name)}</span>`;
+          b.onclick = () => switchChannel(dm.id, '@' + dm.name);
+          list.appendChild(b);
+        }
+        return;
+      }
+
+      const g = allGuilds.find((x) => x.id === activeGuildId);
+      el('guildHeader').textContent = g ? g.name : 'BotDesk';
+      if (!g) {
+        const p = document.createElement('div');
+        p.className = 'ch-cat';
+        p.textContent = 'No servers loaded';
+        list.appendChild(p);
+        return;
+      }
+
+      const texts = (g.channels || []).filter((c) => c.kind !== 'voice');
+      const voices = (g.channels || []).filter((c) => c.kind === 'voice');
+
+      if (texts.length) {
+        const cat = document.createElement('div');
+        cat.className = 'ch-cat';
+        cat.textContent = `Text Channels (${texts.length})`;
+        list.appendChild(cat);
+        for (const ch of texts) {
+          const b = document.createElement('button');
+          b.className = 'ch-item' + (ch.id === activeChannelId ? ' active' : '');
+          b.innerHTML = `<span class="ch-icon">#</span><span>${esc(ch.name)}</span>`;
+          b.onclick = () => switchChannel(ch.id, '#' + ch.name);
+          if (ch.id === activeChannelId) {
+            el('activeChTitle').textContent = '#' + ch.name;
+            el('manualInput').placeholder = `Message #${ch.name}`;
+          }
+          list.appendChild(b);
+        }
+      }
+      if (voices.length) {
+        const cat = document.createElement('div');
+        cat.className = 'ch-cat';
+        cat.textContent = `Voice Channels (${voices.length})`;
+        list.appendChild(cat);
+        for (const ch of voices) {
+          const b = document.createElement('button');
+          b.className = 'ch-item' + (ch.id === activeChannelId ? ' active' : '');
+          b.innerHTML = `<span class="ch-icon">🔊</span><span>${esc(ch.name)}</span>`;
+          b.onclick = () => switchChannel(ch.id, '🔊 ' + ch.name, 'voice');
+          if (ch.id === activeChannelId) {
+            activeChannelKind = 'voice';
+            el('activeChTitle').textContent = '🔊 ' + ch.name;
+            el('manualInput').placeholder = `Message 🔊 ${ch.name}`;
+          }
+          list.appendChild(b);
+        }
+      }
+    }
+
+    function renderEmptySetup() {
+      const box = el('messages');
+      box.innerHTML = '';
+      const card = document.createElement('div');
+      card.className = 'empty-state';
+      card.innerHTML = `
+        <h2>Welcome to BotDesk</h2>
+        <p>Connect your Discord bot token and bring your own AI API key (Gemini, OpenAI, OpenRouter, Groq, Ollama, or LM Studio). Everything stays local on your machine.</p>
+        <button class="send-btn" type="button" id="ctaSettings">Open Settings</button>
+      `;
+      box.appendChild(card);
+      el('ctaSettings').onclick = openSettings;
+    }
+
+    function buildMsgEl(m) {
+      const div = document.createElement('div');
+      div.className = 'msg' + (m.isSelf ? ' self' : '');
+      div.dataset.id = m.id;
+      const safeAv = m.avatar ? safeHttpUrl(m.avatar) : null;
+      if (safeAv) {
+        const img = document.createElement('img');
+        img.className = 'avatar';
+        img.src = safeAv;
+        img.alt = '';
+        div.appendChild(img);
+      } else {
+        const av = document.createElement('div');
+        av.className = 'avatar';
+        av.textContent = (m.author || '?').slice(0, 1).toUpperCase();
+        div.appendChild(av);
+      }
+      if (m.replyTo && (m.replyAuthor || m.replySnippet)) {
+        const rp = document.createElement('div');
+        rp.className = 'reply-preview';
+        rp.innerHTML = `<strong>${esc(m.replyAuthor || 'reply')}</strong> ${esc(m.replySnippet || '')}`;
+        div.appendChild(rp);
+      }
+      const head = document.createElement('div');
+      head.className = 'msg-head';
+      head.innerHTML = `<span class="msg-author">${esc(m.author)}</span>${m.isBot ? '<span class="bot-tag">BOT</span>' : ''}<span class="msg-ts">${esc(m.ts || '')}</span>`;
+      div.appendChild(head);
+      const body = document.createElement('div');
+      body.className = 'msg-body';
+      body.innerHTML = formatContent(m);
+      div.appendChild(body);
+
+      const media = document.createElement('div');
+      media.className = 'media-wrap';
+      for (const a of m.attachments || []) {
+        const u = safeHttpUrl(a.url);
+        if (!u) continue;
+        if ((a.contentType || '').startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(a.filename)) {
+          const im = document.createElement('img');
+          im.className = 'media-img';
+          im.src = u;
+          im.onclick = () => window.open(u, '_blank', 'noopener,noreferrer');
+          media.appendChild(im);
+        } else if ((a.contentType || '').startsWith('video/') || /\.(mp4|webm|mov)$/i.test(a.filename)) {
+          const v = document.createElement('video');
+          v.className = 'media-vid';
+          v.src = u;
+          v.controls = true;
+          media.appendChild(v);
+        } else {
+          const link = document.createElement('a');
+          link.href = u;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = '📎 ' + a.filename;
+          media.appendChild(link);
+        }
+      }
+      for (const e of m.embeds || []) {
+        const imgUrl = e.image ? safeHttpUrl(e.image) : null;
+        if (imgUrl) {
+          const im = document.createElement('img');
+          im.className = 'media-img';
+          im.src = imgUrl;
+          const targetUrl = safeHttpUrl(e.url || imgUrl);
+          im.onclick = () => { if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer'); };
+          media.appendChild(im);
+        }
+        if (e.title || e.description) {
+          const ec = document.createElement('div');
+          ec.className = 'embed-card';
+          ec.innerHTML = `${e.title ? `<strong>${esc(e.title)}</strong><br/>` : ''}${esc(e.description || '')}`;
+          media.appendChild(ec);
+        }
+      }
+      if (media.childNodes.length > 0) div.appendChild(media);
+
+      const acts = document.createElement('div');
+      acts.className = 'actions';
+      const mk = (l, t, c, fn) => {
+        const b = document.createElement('button');
+        b.className = 'act-btn ' + (c || '');
+        b.textContent = l;
+        b.title = t;
+        b.onclick = fn;
+        return b;
+      };
+      acts.appendChild(mk('😂', 'React 😂', '', () => fetch('/api/react', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messageId: m.id, emoji: '😂' }) })));
+      acts.appendChild(mk('🔥', 'React 🔥', '', () => fetch('/api/react', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messageId: m.id, emoji: '🔥' }) })));
+      acts.appendChild(mk('↩', 'Reply', '', () => {
+        replyTo = m.id;
+        el('replyText').textContent = `Replying to ${m.author}: ${(m.content || '').slice(0, 48)}`;
+        el('replyChip').style.display = 'flex';
+        el('manualInput').focus();
+      }));
+      if (m.isSelf) {
+        acts.appendChild(mk('✎', 'Edit', '', async () => {
+          const next = prompt('Edit message:', m.content || '');
+          if (next && next.trim() && next.trim() !== m.content) {
+            await fetch(`/api/message/${m.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: next.trim() }) });
+          }
+        }));
+      }
+      if (!m.isSelf && m.authorId) {
+        acts.appendChild(mk('✉', 'DM user', '', () => openDm(m.authorId, m.author)));
+      }
+      acts.appendChild(mk('🗑', 'Delete', 'del', async () => {
+        if (confirm('Delete this message?')) await fetch(`/api/message/${m.id}`, { method: 'DELETE' });
+      }));
+      div.appendChild(acts);
+      return div;
+    }
+
+    // DM Modal
+    let pendingDmName = '';
+    function openDm(userId, userName) {
+      pendingDmName = userName || '';
+      el('dmModalTitle').textContent = userName ? `DM @${userName}` : 'Direct Message';
+      el('dmUserId').value = userId || '';
+      el('dmMessage').value = '';
+      el('dmError').style.display = 'none';
+      el('dmModal').style.display = 'flex';
+      (userId ? el('dmMessage') : el('dmUserId')).focus();
+    }
+    el('dmClose').onclick = el('dmCancel').onclick = () => { el('dmModal').style.display = 'none'; };
+    el('dmSubmit').onclick = async () => {
+      const userId = el('dmUserId').value.trim();
+      const content = el('dmMessage').value.trim();
+      if (!userId) {
+        el('dmError').textContent = 'Enter a Discord User ID.';
+        el('dmError').style.display = 'block';
+        return;
+      }
+      el('dmSubmit').disabled = true;
+      el('dmError').style.display = 'none';
+      try {
+        const res = await fetch('/api/dm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, userName: pendingDmName, content }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          el('dmError').textContent = data.error || `Error ${res.status}`;
+          el('dmError').style.display = 'block';
+        } else {
+          el('dmModal').style.display = 'none';
+        }
+      } catch (err) {
+        el('dmError').textContent = err.message;
+        el('dmError').style.display = 'block';
+      } finally {
+        el('dmSubmit').disabled = false;
+      }
+    };
+    el('dmBtn').onclick = () => openDm('', '');
+
+    // Settings Modal
+    function syncProviderFields() {
+      const p = el('cfgProvider').value;
+      el('geminiFields').style.display = p === 'gemini' ? 'flex' : 'none';
+      el('openaiFields').style.display = p === 'openai' ? 'flex' : 'none';
+    }
+    el('cfgProvider').onchange = syncProviderFields;
+
+    async function openSettings() {
+      const res = await fetch('/api/config');
+      const cfg = await res.json();
+      currentConfig = cfg;
+      el('cfgDiscordToken').value = '';
+      el('hintDiscordToken').textContent = cfg.hasDiscordToken ? `Saved (${cfg.discordTokenHint}) — leave blank to keep` : 'Not configured';
+      el('cfgProvider').value = cfg.aiProvider || 'gemini';
+      el('cfgCooldown').value = cfg.replyCooldownMs || 10000;
+      el('cfgGeminiKey').value = '';
+      el('hintGeminiKey').textContent = cfg.hasGeminiKey ? `Saved (${cfg.geminiKeyHint}) — leave blank to keep` : 'Not configured';
+      el('cfgGeminiModel').value = cfg.geminiModel || 'gemini-2.5-flash-lite';
+      el('cfgOpenaiBaseUrl').value = cfg.openaiBaseUrl || 'https://api.openai.com/v1';
+      el('cfgOpenaiKey').value = '';
+      el('hintOpenaiKey').textContent = cfg.hasOpenaiKey ? `Saved (${cfg.openaiKeyHint}) — leave blank to keep` : 'Optional for localhost (Ollama / LM Studio)';
+      el('cfgOpenaiModel').value = cfg.openaiModel || 'gpt-4o-mini';
+      el('cfgSystemPrompt').value = cfg.systemPrompt || '';
+      el('settingsError').style.display = 'none';
+      el('settingsOk').style.display = 'none';
+      syncProviderFields();
+      el('settingsModal').style.display = 'flex';
+    }
+    el('settingsBtn').onclick = openSettings;
+    el('openSettingsInline').onclick = openSettings;
+    el('settingsClose').onclick = el('settingsCancel').onclick = () => { el('settingsModal').style.display = 'none'; };
+
+    el('settingsForm').onsubmit = async (e) => {
+      e.preventDefault();
+      el('settingsSave').disabled = true;
+      el('settingsError').style.display = 'none';
+      el('settingsOk').style.display = 'none';
+      try {
+        const payload = {
+          aiProvider: el('cfgProvider').value,
+          replyCooldownMs: parseInt(el('cfgCooldown').value, 10) || 10000,
+          geminiModel: el('cfgGeminiModel').value.trim(),
+          openaiBaseUrl: el('cfgOpenaiBaseUrl').value.trim(),
+          openaiModel: el('cfgOpenaiModel').value.trim(),
+          systemPrompt: el('cfgSystemPrompt').value,
+        };
+        const dt = el('cfgDiscordToken').value.trim();
+        const gk = el('cfgGeminiKey').value.trim();
+        const ok = el('cfgOpenaiKey').value.trim();
+        if (dt) payload.discordToken = dt;
+        if (gk) payload.geminiApiKey = gk;
+        if (ok) payload.openaiApiKey = ok;
+
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          el('settingsError').textContent = data.error || `Error ${res.status}`;
+          el('settingsError').style.display = 'block';
+        } else {
+          el('settingsOk').textContent = 'Saved! Reconnected if Discord token changed.';
+          el('settingsOk').style.display = 'block';
+          el('cfgDiscordToken').value = '';
+          el('cfgGeminiKey').value = '';
+          el('cfgOpenaiKey').value = '';
+          el('hintDiscordToken').textContent = data.config.hasDiscordToken ? `Saved (${data.config.discordTokenHint}) — leave blank to keep` : 'Not configured';
+          el('hintGeminiKey').textContent = data.config.hasGeminiKey ? `Saved (${data.config.geminiKeyHint}) — leave blank to keep` : 'Not configured';
+          el('hintOpenaiKey').textContent = data.config.hasOpenaiKey ? `Saved (${data.config.openaiKeyHint}) — leave blank to keep` : 'Optional for localhost (Ollama / LM Studio)';
+        }
+      } catch (err) {
+        el('settingsError').textContent = err.message;
+        el('settingsError').style.display = 'block';
+      } finally {
+        el('settingsSave').disabled = false;
+      }
+    };
+
+    function addMsg(m, scroll = true) {
+      const box = el('messages');
+      const empty = box.querySelector('.empty-state');
+      if (empty) empty.remove();
+      box.appendChild(buildMsgEl(m));
+      if (scroll) box.scrollTop = box.scrollHeight;
+    }
+
+    function addLog(entry) {
+      const box = el('logs');
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      const ts = document.createElement('span');
+      ts.textContent = entry.ts || '';
+      div.appendChild(ts);
+      div.appendChild(document.createTextNode(entry.text || ''));
+      box.prepend(div);
+    }
+
+    function applyState(st) {
+      allGuilds = Array.isArray(st.guilds) ? st.guilds : [];
+      allDms = Array.isArray(st.dms) ? st.dms : [];
+      activeGuildId = st.guildId;
+      activeChannelId = st.channelId;
+      currentConfig = st.config || currentConfig;
+      if (st.voice) voiceState = st.voice;
+      renderBotUser(st.botUser);
+      renderRail();
+      renderChannels();
+      renderVoice();
+      renderToggle(st.aiEnabled);
+      renderStatus(st.status, st.activity);
+      renderUsage(st.usage || {});
+      if (st.focus) el('focusSummary').textContent = st.focus.summary;
+      const prov = st.aiProvider === 'openai' ? 'OpenAI-compat' : 'Gemini';
+      el('modelInfo').textContent = `${prov}: ${st.model} · Key: ${st.hasAiKey ? 'OK' : 'MISSING'}`;
+      const box = el('messages');
+      box.innerHTML = '';
+      if (!st.hasDiscordToken) {
+        renderEmptySetup();
+      } else {
+        for (const m of st.messages || []) addMsg(m, false);
+        box.scrollTop = box.scrollHeight;
+      }
+      el('logs').innerHTML = '';
+      for (const l of (st.logs || []).slice().reverse()) addLog(l);
+    }
+
+    el('vcBtn').onclick = async () => {
+      if (voiceState.connected && el('vcBtn').textContent === 'Leave VC') {
+        await fetch('/api/vc/leave', { method: 'POST' });
+      } else {
+        await fetch('/api/vc/join', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guildId: activeGuildId, channelId: activeChannelId }),
+        });
+      }
+    };
+    el('focusForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const inp = el('focusInput');
+      const instruction = inp.value.trim();
+      if (!instruction) return;
+      el('focusSummary').textContent = 'Updating focus...';
+      const res = await fetch('/api/focus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instruction }),
+      });
+      const d = await res.json();
+      if (d.focus) el('focusSummary').textContent = d.focus.summary;
+      else if (d.error) el('focusSummary').textContent = 'Error: ' + d.error;
+      inp.value = '';
+    };
+    el('focusClear').onclick = async () => {
+      const res = await fetch('/api/focus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instruction: 'clear' }),
+      });
+      const d = await res.json();
+      if (d.focus) el('focusSummary').textContent = d.focus.summary;
+    };
+    el('toggleBtn').onclick = () => fetch('/api/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !aiEnabled }) });
+    el('clearReply').onclick = () => { replyTo = null; el('replyChip').style.display = 'none'; };
+    el('sendForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const input = el('manualInput');
+      const content = input.value.trim();
+      if (!content) return;
+      input.value = '';
+      const r = replyTo;
+      replyTo = null;
+      el('replyChip').style.display = 'none';
+      await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, replyTo: r }) });
+    };
+
+    const es = new EventSource('/api/events');
+    es.addEventListener('state', (e) => applyState(JSON.parse(e.data)));
+    es.addEventListener('message', (e) => addMsg(JSON.parse(e.data)));
+    es.addEventListener('delete', (e) => { const n = document.querySelector(`.msg[data-id="${JSON.parse(e.data).id}"]`); if (n) n.remove(); });
+    es.addEventListener('update', (e) => { const m = JSON.parse(e.data); const n = document.querySelector(`.msg[data-id="${m.id}"]`); if (n) n.replaceWith(buildMsgEl(m)); });
+    es.addEventListener('log', (e) => addLog(JSON.parse(e.data)));
+    es.addEventListener('usage', (e) => renderUsage(JSON.parse(e.data)));
+    es.addEventListener('toggle', (e) => renderToggle(JSON.parse(e.data).aiEnabled));
+    es.addEventListener('voice', (e) => { voiceState = JSON.parse(e.data); renderVoice(); });
+    es.addEventListener('focus', (e) => { const f = JSON.parse(e.data); if (f && f.summary) el('focusSummary').textContent = f.summary; });
+    es.addEventListener('status', (e) => { const d = JSON.parse(e.data); renderStatus(d.status, d.activity); });
+  </script>
+</body>
+</html>
