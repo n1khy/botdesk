@@ -178,11 +178,12 @@
       gap: 12px;
       border-bottom: 1px solid var(--border);
     }
-    .chat-title { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--bright); font-size: 15px; min-width: 0; }
+    .chat-title { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--bright); font-size: 15px; min-width: 0; white-space: nowrap; overflow: hidden; }
+    .chat-title > span:first-child { flex-shrink: 0; }
     .chat-activity { font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .toggle-btn {
       font-weight: 700; font-size: 12px; cursor: pointer;
-      padding: 6px 12px; border-radius: 6px; border: none; flex-shrink: 0;
+      padding: 6px 12px; border-radius: 6px; border: none; flex-shrink: 0; white-space: nowrap;
     }
     .toggle-btn.off { background: #4e5058; color: #f2f3f5; }
     .toggle-btn.on { background: var(--green); color: #fff; }
@@ -362,8 +363,8 @@
         <span id="activeChTitle"># welcome</span>
         <span class="chat-activity" id="activityBar">Connecting...</span>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <button id="guideBtn" class="secondary-btn" type="button" style="padding:6px 10px;font-size:12px;">Guide ?</button>
+      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+        <button id="guideBtn" class="secondary-btn" type="button" style="padding:6px 10px;font-size:12px;white-space:nowrap;">Guide ?</button>
         <button id="vcBtn" class="toggle-btn off" style="display:none;background:var(--accent);">Join VC</button>
         <button id="toggleBtn" class="toggle-btn off">AI CHAT: OFF</button>
       </div>
@@ -989,6 +990,9 @@
       el('settingsOk').style.display = 'none';
       syncProviderFields();
       el('settingsModal').style.display = 'flex';
+      if (!cfg.hasAiKey && cfg.aiProvider === 'openai') {
+        el('detectLocalBtn').click();
+      }
     }
     el('testTokenBtn').onclick = async () => {
       el('testTokenBtn').disabled = true;

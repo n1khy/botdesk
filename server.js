@@ -856,23 +856,43 @@ Rules:
         });
       }
 
+      if (req.method === 'GET' && u.pathname === '/api/health') {
+        return sendJson(res, 200, {
+          ok: true,
+          node: process.version,
+          uptimeSec: Math.floor(process.uptime()),
+          discordConnected: Boolean(state.botUser),
+          hasDiscordToken: Boolean(config.discordToken),
+          hasAiKey: hasActiveAiKey(config),
+          aiProvider: config.aiProvider,
+          activeModel: getActiveModel(config),
+          guildCount: state.guilds.length,
+          voiceConnected: state.voice.connected,
+        });
+      }
+
       if (req.method === 'GET' && u.pathname === '/api/detect-local') {
         const candidates = [
           { name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
           { name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
+          { name: 'Jan', baseUrl: 'http://127.0.0.1:1337/v1' },
+          { name: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1' },
+          { name: 'LocalAI', baseUrl: 'http://127.0.0.1:8080/v1' },
         ];
-        const found = [];
-        for (const c of candidates) {
-          const r = await requestJson('GET', `${c.baseUrl}/models`, {});
-          if (r.status >= 200 && r.status < 300 && Array.isArray(r.json?.data)) {
-            found.push({
-              name: c.name,
-              baseUrl: c.baseUrl,
-              models: r.json.data.map((m) => m.id).filter(Boolean).slice(0, 10),
-            });
-          }
-        }
-        return sendJson(res, 200, { found });
+        const results = await Promise.all(
+          candidates.map(async (c) => {
+            const r = await requestJson('GET', `${c.baseUrl}/models`, {});
+            if (r.status >= 200 && r.status < 300 && Array.isArray(r.json?.data)) {
+              return {
+                name: c.name,
+                baseUrl: c.baseUrl,
+                models: r.json.data.map((m) => m.id).filter(Boolean).slice(0, 10),
+              };
+            }
+            return null;
+          })
+        );
+        return sendJson(res, 200, { found: results.filter(Boolean) });
       }
 
       if (req.method === 'POST' && u.pathname === '/api/test-connection') {
@@ -881,7 +901,11 @@ Rules:
           typeof body.discordToken === 'string' && body.discordToken.trim()
             ? body.discordToken.trim()
             : config.discordToken;
-        const result = { discord: { ok: false, error: 'Not configured' }, inviteUrl: '' };
+        const result = {
+          discord: { ok: false, error: 'Not configured' },
+          ai: { ok: false, skipped: true },
+          inviteUrl: '',
+        };
 
         if (tokenToTest) {
           const dRes = await requestJson('GET', 'https://discord.com/api/v10/users/@me', {
@@ -899,6 +923,46 @@ Rules:
               ok: false,
               error: dRes.json?.message || dRes.error || `HTTP ${dRes.status}`,
             };
+          }
+        }
+
+        const testAiProvider =
+          typeof body.aiProvider === 'string' ? normalizeProvider(body.aiProvider) : config.aiProvider;
+        if (testAiProvider === 'openai') {
+          const baseRaw =
+            typeof body.openaiBaseUrl === 'string' && body.openaiBaseUrl.trim()
+              ? body.openaiBaseUrl.trim()
+              : config.openaiBaseUrl;
+          const key =
+            typeof body.openaiApiKey === 'string' && body.openaiApiKey.trim()
+              ? body.openaiApiKey.trim()
+              : config.openaiApiKey;
+          try {
+            const base = normalizeBaseUrl(baseRaw);
+            const headers = key ? { Authorization: `Bearer ${key}` } : {};
+            const aRes = await requestJson('GET', `${base}/models`, headers);
+            result.ai =
+              aRes.status >= 200 && aRes.status < 300
+                ? { ok: true, provider: 'openai', modelCount: Array.isArray(aRes.json?.data) ? aRes.json.data.length : 0 }
+                : { ok: false, provider: 'openai', error: aRes.json?.error?.message || aRes.error || `HTTP ${aRes.status}` };
+          } catch (e) {
+            result.ai = { ok: false, provider: 'openai', error: e.message };
+          }
+        } else {
+          const gKey =
+            typeof body.geminiApiKey === 'string' && body.geminiApiKey.trim()
+              ? body.geminiApiKey.trim()
+              : config.geminiApiKey;
+          if (gKey) {
+            const gRes = await requestJson(
+              'GET',
+              `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(gKey)}`,
+              {}
+            );
+            result.ai =
+              gRes.status >= 200 && gRes.status < 300
+                ? { ok: true, provider: 'gemini', modelCount: Array.isArray(gRes.json?.models) ? gRes.json.models.length : 0 }
+                : { ok: false, provider: 'gemini', error: gRes.json?.error?.message || gRes.error || `HTTP ${gRes.status}` };
           }
         }
         return sendJson(res, 200, result);
