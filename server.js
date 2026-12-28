@@ -138,6 +138,15 @@ function formatMsg(m, botId) {
     mentions: Array.isArray(m.mentions)
       ? Object.fromEntries(m.mentions.map((u) => [u.id, u.global_name || u.username]))
       : {},
+    reactions: Array.isArray(m.reactions)
+      ? m.reactions.map((r) => ({
+          emoji: r.emoji?.id
+            ? { id: r.emoji.id, name: r.emoji.name || 'emoji', animated: Boolean(r.emoji.animated) }
+            : { id: null, name: r.emoji?.name || '👍', animated: false },
+          count: r.count || 0,
+          me: Boolean(r.me),
+        }))
+      : [],
   };
 }
 

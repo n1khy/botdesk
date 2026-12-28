@@ -232,7 +232,19 @@
     .msg-body { font-size: 14.5px; line-height: 1.4; word-break: break-word; }
     .msg-body a { color: #00a8fc; text-decoration: none; }
     .msg-body a:hover { text-decoration: underline; }
-    .d-emoji { width: 22px; height: 22px; vertical-align: -5px; }
+    .d-emoji { width: 22px; height: 22px; vertical-align: -5px; object-fit: contain; }
+    .d-emoji.sm { width: 15px; height: 15px; vertical-align: -3px; }
+    .reactions-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .rxn-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #2b2d31; border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 7px; padding: 2px 7px; font-size: 12px; color: var(--text);
+      cursor: pointer; transition: background .12s, border-color .12s;
+    }
+    .rxn-pill:hover { background: #383a40; border-color: rgba(255,255,255,0.16); }
+    .rxn-pill.me { background: rgba(88,101,242,0.2); border-color: rgba(88,101,242,0.65); color: #dee0fc; }
+    .rxn-pill .rxn-cnt { font-weight: 600; font-size: 11.5px; }
+    .rxn-pill .d-emoji { width: 16px; height: 16px; vertical-align: -2px; }
     .mention { background: rgba(88,101,242,.28); color: #c9cdfb; padding: 0 3px; border-radius: 3px; }
     .media-wrap { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
     .media-img { max-width: 340px; max-height: 260px; border-radius: 8px; cursor: pointer; }
@@ -704,17 +716,25 @@
       }
     }
 
-    function formatContent(m) {
-      let html = esc(m.content || '');
-      html = html.replace(/&lt;(a?):([a-zA-Z0-9_]+):(\d+)&gt;/g, (_, a, n, id) =>
-        `<img class="d-emoji" alt=":${esc(n)}:" title=":${esc(n)}:" src="https://cdn.discordapp.com/emojis/${id}.${a ? 'gif' : 'webp'}?size=44" />`);
-      html = html.replace(/&lt;@!?(\d+)&gt;/g, (_, id) =>
-        `<span class="mention">@${esc((m.mentions && m.mentions[id]) || id.slice(-4))}</span>`);
+    function formatInlineText(raw, mentions, small = false) {
+      let html = esc(raw || '');
+      // 1. Linkify plain URLs BEFORE injecting <img> tags so src="..." is never corrupted
       html = html.replace(/(https?:\/\/[^\s<]+)/g, (match) => {
         const href = match.replace(/&amp;/g, '&');
         return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${match}</a>`;
       });
+      // 2. Render custom Discord emojis (<:name:id> and <a:name:id>)
+      const cls = small ? 'd-emoji sm' : 'd-emoji';
+      html = html.replace(/&lt;(a?):([a-zA-Z0-9_]+):(\d+)&gt;/g, (_, a, n, id) =>
+        `<img class="${cls}" alt=":${esc(n)}:" title=":${esc(n)}:" src="https://cdn.discordapp.com/emojis/${id}.${a ? 'gif' : 'webp'}?size=48" />`);
+      // 3. Render user mentions
+      html = html.replace(/&lt;@!?(\d+)&gt;/g, (_, id) =>
+        `<span class="mention">@${esc((mentions && mentions[id]) || id.slice(-4))}</span>`);
       return html;
+    }
+
+    function formatContent(m) {
+      return formatInlineText(m.content || '', m.mentions, false);
     }
 
     function renderToggle(on) {
@@ -903,7 +923,7 @@
       if (m.replyTo && (m.replyAuthor || m.replySnippet)) {
         const rp = document.createElement('div');
         rp.className = 'reply-preview';
-        rp.innerHTML = `<strong>${esc(m.replyAuthor || 'reply')}</strong> ${esc(m.replySnippet || '')}`;
+        rp.innerHTML = `<strong>${esc(m.replyAuthor || 'reply')}</strong> ${formatInlineText(m.replySnippet || '', m.mentions, true)}`;
         div.appendChild(rp);
       }
       const head = document.createElement('div');
@@ -959,6 +979,44 @@
         }
       }
       if (media.childNodes.length > 0) div.appendChild(media);
+
+      if (Array.isArray(m.reactions) && m.reactions.length > 0) {
+        const rxRow = document.createElement('div');
+        rxRow.className = 'reactions-row';
+        for (const r of m.reactions) {
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'rxn-pill' + (r.me ? ' me' : '');
+          const apiEmoji = r.emoji.id
+            ? `${r.emoji.animated ? 'a:' : ''}${r.emoji.name}:${r.emoji.id}`
+            : r.emoji.name;
+          pill.title = `React with ${r.emoji.name}`;
+          if (r.emoji.id) {
+            const img = document.createElement('img');
+            img.className = 'd-emoji';
+            img.alt = `:${r.emoji.name}:`;
+            img.src = `https://cdn.discordapp.com/emojis/${r.emoji.id}.${r.emoji.animated ? 'gif' : 'webp'}?size=44`;
+            pill.appendChild(img);
+          } else {
+            const span = document.createElement('span');
+            span.textContent = r.emoji.name;
+            pill.appendChild(span);
+          }
+          const cnt = document.createElement('span');
+          cnt.className = 'rxn-cnt';
+          cnt.textContent = String(r.count);
+          pill.appendChild(cnt);
+          pill.onclick = () => {
+            fetch('/api/react', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ messageId: m.id, emoji: apiEmoji }),
+            });
+          };
+          rxRow.appendChild(pill);
+        }
+        div.appendChild(rxRow);
+      }
 
       const acts = document.createElement('div');
       acts.className = 'actions';
