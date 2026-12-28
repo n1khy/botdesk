@@ -40,6 +40,7 @@ test('normalizeBaseUrl allows http/https and rejects unsafe protocols', () => {
   assert.equal(normalizeBaseUrl('http://127.0.0.1:11434/v1/'), 'http://127.0.0.1:11434/v1');
   assert.equal(normalizeBaseUrl('https://api.openai.com/v1///'), 'https://api.openai.com/v1');
   assert.throws(() => normalizeBaseUrl('file:///etc/passwd'));
+  assert.throws(() => normalizeBaseUrl('http://169.254.169.254/latest/meta-data/'));
 });
 
 test('hasActiveAiKey allows keyless localhost OpenAI-compatible endpoints', () => {
@@ -236,6 +237,14 @@ test('HTTP API supports config redaction, toggle, memory validation, and focus c
       body: JSON.stringify({ channelId: '../../secret' }),
     });
     assert.equal(badCh.status, 400);
+
+    // Reject unsafe cross-origin mutating request (CSRF guard)
+    const csrfRes = await fetch(`${base}/api/toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal(csrfRes.status, 403);
 
     // State does not leak raw secret
     const stateRes = await fetch(`${base}/api/state`);

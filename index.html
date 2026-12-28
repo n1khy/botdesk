@@ -504,6 +504,7 @@
           <div style="display:flex;gap:8px;">
             <input id="cfgDiscordToken" type="password" placeholder="Paste bot token..." autocomplete="off" style="flex:1;" />
             <button id="testTokenBtn" class="secondary-btn" type="button" style="white-space:nowrap;">Test</button>
+            <button id="clearDiscordBtn" class="secondary-btn" type="button" title="Clear saved token" style="white-space:nowrap;color:#f87171;">Clear</button>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px;">
             <div class="field-hint" id="hintDiscordToken">Not configured</div>
@@ -528,7 +529,10 @@
         <div id="geminiFields" style="display:flex;flex-direction:column;gap:12px;">
           <div class="field">
             <label for="cfgGeminiKey">Gemini API Key</label>
-            <input id="cfgGeminiKey" type="password" placeholder="AIza..." autocomplete="off" />
+            <div style="display:flex;gap:8px;">
+              <input id="cfgGeminiKey" type="password" placeholder="AIza..." autocomplete="off" style="flex:1;" />
+              <button id="clearGeminiBtn" class="secondary-btn" type="button" title="Clear saved key" style="color:#f87171;">Clear</button>
+            </div>
             <div class="field-hint" id="hintGeminiKey">Not configured</div>
           </div>
           <div class="field">
@@ -548,7 +552,10 @@
           </div>
           <div class="field">
             <label for="cfgOpenaiKey">API Key (optional for localhost)</label>
-            <input id="cfgOpenaiKey" type="password" placeholder="sk-..." autocomplete="off" />
+            <div style="display:flex;gap:8px;">
+              <input id="cfgOpenaiKey" type="password" placeholder="sk-..." autocomplete="off" style="flex:1;" />
+              <button id="clearOpenaiBtn" class="secondary-btn" type="button" title="Clear saved key" style="color:#f87171;">Clear</button>
+            </div>
             <div class="field-hint" id="hintOpenaiKey">Not configured</div>
           </div>
           <div class="field">
@@ -1180,6 +1187,23 @@
         el('detectLocalBtn').disabled = false;
       }
     };
+    async function clearSecret(flag, label) {
+      if (!confirm(`Clear saved ${label}?`)) return;
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [flag]: true }),
+      });
+      if (res.ok) {
+        el('settingsOk').textContent = `Cleared ${label}.`;
+        el('settingsOk').style.display = 'block';
+        openSettings();
+      }
+    }
+    el('clearDiscordBtn').onclick = () => clearSecret('clearDiscordToken', 'Discord token');
+    el('clearGeminiBtn').onclick = () => clearSecret('clearGeminiKey', 'Gemini API key');
+    el('clearOpenaiBtn').onclick = () => clearSecret('clearOpenaiKey', 'OpenAI-compatible key');
+
     el('settingsBtn').onclick = openSettings;
     el('openSettingsInline').onclick = openSettings;
     el('settingsClose').onclick = el('settingsCancel').onclick = () => { el('settingsModal').style.display = 'none'; };

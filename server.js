@@ -200,6 +200,8 @@ function createApp(options = {}) {
       : 'Open Settings to add your Discord bot token and AI API key.',
     lastId: null,
     lastReplyAt: 0,
+    lastReplyAtByChannel: {},
+    rateLimitedUntil: 0,
     messages: [],
     logs: [],
     usage: {
@@ -559,6 +561,7 @@ function createApp(options = {}) {
       }
       state.lastId = fm.id;
       state.lastReplyAt = Date.now();
+      state.lastReplyAtByChannel[state.channelId] = state.lastReplyAt;
       if (sourceLabel === 'manual') {
         state.usage.manualSent += 1;
         broadcast('usage', state.usage);
@@ -683,6 +686,7 @@ Rules:
   let pollingBusy = false;
   async function pollLoop() {
     if (pollingBusy || !config.discordToken || !state.channelId || !isSnowflake(state.channelId)) return;
+    if (Date.now() < state.rateLimitedUntil) return;
     pollingBusy = true;
     try {
       const after = state.lastId && isSnowflake(state.lastId) ? `&after=${state.lastId}` : '';
@@ -691,6 +695,12 @@ Rules:
         `https://discord.com/api/v10/channels/${state.channelId}/messages?limit=10${after}`,
         authHeaders()
       );
+      if (res.status === 429) {
+        const retrySec = Number(res.json?.retry_after) || 5;
+        state.rateLimitedUntil = Date.now() + Math.max(1000, Math.ceil(retrySec * 1000));
+        pushLog(`Rate limited by Discord — pausing polling for ${Math.ceil(retrySec)}s`);
+        return;
+      }
       if (Array.isArray(res.json) && res.json.length > 0) {
         const botId = state.botUser?.id || null;
         const sorted = res.json.sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? 1 : -1));
@@ -708,11 +718,12 @@ Rules:
           }
         }
 
+        const lastChReply = state.lastReplyAtByChannel[state.channelId] || 0;
         if (
           state.aiEnabled &&
           isChannelInFocus(state.focus, state.dms, state.guildId, state.channelId) &&
           newHumans.length > 0 &&
-          Date.now() - state.lastReplyAt >= config.replyCooldownMs
+          Date.now() - lastChReply >= config.replyCooldownMs
         ) {
           const candidates = newHumans.filter((m) =>
             shouldAiReply({ replyMode: config.replyMode, msg: m, botId })
@@ -848,6 +859,18 @@ Rules:
   const server = http.createServer(async (req, res) => {
     try {
       const u = new URL(req.url || '/', `http://127.0.0.1`);
+
+      // Reject cross-origin mutating requests (CSRF guard for local API)
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
+        try {
+          const originHost = new URL(req.headers.origin).hostname;
+          if (originHost !== '127.0.0.1' && originHost !== 'localhost' && originHost !== '[::1]') {
+            return sendJson(res, 403, { ok: false, error: 'Cross-origin request blocked' });
+          }
+        } catch {
+          return sendJson(res, 403, { ok: false, error: 'Invalid Origin header' });
+        }
+      }
 
       if (req.method === 'GET' && u.pathname === '/') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
