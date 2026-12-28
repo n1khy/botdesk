@@ -454,24 +454,12 @@
       </form>
     </div>
     <div class="card">
-      <h3>Context Memory</h3>
-      <form id="memoryForm" style="display:flex;flex-direction:column;gap:6px;">
-        <div style="display:flex;gap:6px;">
-          <select id="memScope" style="flex:1;background:var(--input);border:1px solid var(--border);color:var(--bright);padding:6px 8px;border-radius:6px;font:inherit;font-size:12px;">
-            <option value="channel">This Channel</option>
-            <option value="server">This Server</option>
-            <option value="user">User ID</option>
-          </select>
-          <input id="memTargetId" type="text" placeholder="User ID" style="display:none;flex:1.2;background:var(--input);border:1px solid var(--border);color:var(--bright);padding:6px 8px;border-radius:6px;font:inherit;font-size:12px;" />
-        </div>
-        <textarea id="memNote" rows="2" placeholder="Note injected into AI context..." style="width:100%;resize:vertical;background:var(--input);border:1px solid var(--border);color:var(--bright);padding:6px 8px;border-radius:6px;font:inherit;font-size:12.5px;"></textarea>
-        <div style="display:flex;gap:6px;">
-          <button class="send-btn" type="submit" style="flex:1;padding:6px 10px;font-size:12px;">Save Note</button>
-          <button id="memRefresh" type="button" class="secondary-btn" style="padding:6px 8px;font-size:11px;">↻</button>
-        </div>
-      </form>
-      <div id="memStatus" class="field-hint" style="margin-top:6px;"></div>
-      <div id="memList" style="display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:140px;overflow-y:auto;"></div>
+      <h3>
+        <span>AI Memory</span>
+        <button id="memRefresh" type="button" class="act-btn" style="font-size:11px;color:var(--muted);" title="Refresh learned memories">↻</button>
+      </h3>
+      <div class="field-hint" style="margin-bottom:6px;">Auto-learned from chats (like ChatGPT / Gemini). Click ✕ to forget.</div>
+      <div id="memList" style="display:flex;flex-direction:column;gap:4px;max-height:170px;overflow-y:auto;"></div>
     </div>
     <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:140px;">
       <h3>Bot Activity</h3>
@@ -1536,12 +1524,7 @@
     };
     el('toggleBtn').onclick = () => fetch('/api/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !aiEnabled }) });
 
-    // Context Memory UI
-    function syncMemTarget() {
-      el('memTargetId').style.display = el('memScope').value === 'user' ? '' : 'none';
-    }
-    el('memScope').onchange = syncMemTarget;
-
+    // AI Auto-Memory viewer (read & forget)
     function renderMemoryList(mem) {
       const box = el('memList');
       box.innerHTML = '';
@@ -1560,13 +1543,13 @@
       if (entries.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'field-hint';
-        empty.textContent = 'No saved notes yet.';
+        empty.textContent = 'Nothing learned yet. Turn AI CHAT ON and it will remember key context automatically.';
         box.appendChild(empty);
         return;
       }
       for (const item of entries) {
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:flex-start;justify-content:space-between;gap:6px;background:var(--sidebar);padding:5px 7px;border-radius:6px;font-size:11.5px;';
+        row.style.cssText = 'display:flex;align-items:flex-start;justify-content:space-between;gap:6px;background:var(--sidebar);padding:6px 8px;border-radius:7px;font-size:11.5px;line-height:1.35;';
         const txt = document.createElement('div');
         txt.style.minWidth = '0';
         txt.innerHTML = `<strong style="color:#c9cdfb;">${esc(item.label)}:</strong> ${esc(item.note)}`;
@@ -1574,7 +1557,7 @@
         del.type = 'button';
         del.className = 'act-btn del';
         del.textContent = '✕';
-        del.title = 'Delete note';
+        del.title = 'Forget this memory';
         del.onclick = async () => {
           await fetch('/api/memory', {
             method: 'POST',
@@ -1597,33 +1580,6 @@
     }
 
     el('memRefresh').onclick = loadMemoryUi;
-    el('memoryForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const scope = el('memScope').value;
-      const note = el('memNote').value.trim();
-      const status = el('memStatus');
-      const id =
-        scope === 'server' ? activeGuildId :
-        scope === 'channel' ? activeChannelId :
-        el('memTargetId').value.trim();
-      if (!id) {
-        status.textContent = scope === 'user' ? 'Enter a valid Discord User ID.' : `Select a ${scope} first.`;
-        return;
-      }
-      const res = await fetch('/api/memory', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope, id, note }),
-      });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        el('memNote').value = '';
-        status.textContent = note ? 'Saved note.' : 'Removed note.';
-        renderMemoryList(data.memory);
-      } else {
-        status.textContent = data.error || `Error ${res.status}`;
-      }
-    };
     loadMemoryUi();
     el('clearReply').onclick = () => { replyTo = null; el('replyChip').style.display = 'none'; };
     el('sendForm').onsubmit = async (e) => {
@@ -1648,6 +1604,7 @@
     es.addEventListener('toggle', (e) => renderToggle(JSON.parse(e.data).aiEnabled));
     es.addEventListener('voice', (e) => { voiceState = JSON.parse(e.data); renderVoice(); });
     es.addEventListener('focus', (e) => { const f = JSON.parse(e.data); if (f && f.summary) el('focusSummary').textContent = f.summary; });
+    es.addEventListener('memory', (e) => renderMemoryList(JSON.parse(e.data)));
     es.addEventListener('status', (e) => { const d = JSON.parse(e.data); renderStatus(d.status, d.activity); });
   </script>
 </body>

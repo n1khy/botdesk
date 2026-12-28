@@ -541,11 +541,11 @@ function createApp(options = {}) {
       })
       .join('\n');
     const place = channelName(state.channelId);
-    const prompt = `Where you are: ${place}\n${memoryBlock}Conversation so far:\n${ctx}\n\nLatest message to consider replying to:\n${targetMsg.author}: ${targetMsg.content}\n\nWrite a sharp, specific, context-aware reply (or exactly SKIP if there is no real value to add).`;
+    const prompt = `Where you are: ${place}\n${memoryBlock}Conversation so far:\n${ctx}\n\nLatest message to consider replying to:\n${targetMsg.author}: ${targetMsg.content}\n\nWrite a sharp, specific, context-aware reply (or exactly SKIP if there is no real value to add).\nIf you learned a genuinely durable fact worth remembering (like ChatGPT/Gemini memory — a user's preference, channel norm, or server vibe), you may append one final line:\nMEMORY: user|short fact\nor MEMORY: channel|short fact\nor MEMORY: server|short fact\nOtherwise omit the MEMORY line completely.`;
 
     const out = await callAi(config.systemPrompt, prompt, {
       temperature: 0.75,
-      maxOutputTokens: 120,
+      maxOutputTokens: 160,
     });
     if (!out.ok) {
       state.usage.errors += 1;
@@ -555,13 +555,37 @@ function createApp(options = {}) {
       return null;
     }
     recordUsage(out.inTok, out.outTok, out.model);
-    if (!out.text || out.text.toUpperCase() === 'SKIP') {
+
+    let rawText = (out.text || '').trim();
+    const memMatch = rawText.match(/(?:^|\n)MEMORY:\s*(user|channel|server)\s*\|\s*(.+)$/i);
+    if (memMatch) {
+      const memScope = memMatch[1].toLowerCase();
+      const memFact = memMatch[2].trim().slice(0, 300);
+      rawText = rawText.replace(memMatch[0], '').trim();
+      if (memFact) {
+        if (memScope === 'user' && targetMsg.authorId && isSnowflake(targetMsg.authorId)) {
+          memory.users[targetMsg.authorId] = {
+            name: targetMsg.author || '',
+            note: memFact,
+          };
+        } else if (memScope === 'channel' && state.channelId && isSnowflake(state.channelId)) {
+          memory.channels[state.channelId] = memFact;
+        } else if (memScope === 'server' && state.guildId && isSnowflake(state.guildId)) {
+          memory.servers[state.guildId] = memFact;
+        }
+        writeJsonFile(memoryPath, memory);
+        broadcast('memory', memory);
+        pushLog(`AI remembered (${memScope}): ${memFact}`);
+      }
+    }
+
+    if (!rawText || rawText.toUpperCase() === 'SKIP') {
       state.usage.skips += 1;
       broadcast('usage', state.usage);
       pushLog(`AI skipped reply to ${targetMsg.author}`);
       return null;
     }
-    return out.text.replace(/^["']|["']$/g, '').slice(0, 2000);
+    return rawText.replace(/^["']|["']$/g, '').slice(0, 2000);
   }
 
   async function sendDiscordMessage(content, replyToId, sourceLabel = 'manual') {
