@@ -405,9 +405,18 @@
       <div class="field-hint">Keys are saved locally to <code>data/config.json</code> (gitignored) and never sent back to the browser in plaintext.</div>
 
       <div class="field">
-        <label for="cfgDiscordToken">Discord Bot Token</label>
-        <input id="cfgDiscordToken" type="password" placeholder="Paste bot token to connect or replace..." autocomplete="off" />
-        <div class="field-hint" id="hintDiscordToken">Not configured</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <label for="cfgDiscordToken">Discord Bot Token</label>
+          <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#9aa5ff;text-decoration:none;">Create Bot ↗</a>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="cfgDiscordToken" type="password" placeholder="Paste bot token to connect or replace..." autocomplete="off" style="flex:1;" />
+          <button id="testTokenBtn" class="secondary-btn" type="button" style="white-space:nowrap;">Test</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div class="field-hint" id="hintDiscordToken">Not configured</div>
+          <a id="inviteBotLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none;font-size:11px;color:#4ade80;text-decoration:none;white-space:nowrap;">Invite Bot to Server ↗</a>
+        </div>
       </div>
 
       <div class="row-2">
@@ -437,6 +446,11 @@
       </div>
 
       <div id="openaiFields" style="display:none;flex-direction:column;gap:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span class="field-hint">Using Ollama or LM Studio? Auto-detect with zero API key:</span>
+          <button id="detectLocalBtn" class="secondary-btn" type="button" style="padding:4px 10px;font-size:12px;">Detect Local AI</button>
+        </div>
+        <div id="localAiMatches" style="display:none;gap:6px;flex-wrap:wrap;"></div>
         <div class="field">
           <label for="cfgOpenaiBaseUrl">API Base URL</label>
           <input id="cfgOpenaiBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
@@ -896,11 +910,86 @@
       el('hintOpenaiKey').textContent = cfg.hasOpenaiKey ? `Saved (${cfg.openaiKeyHint}) — leave blank to keep` : 'Optional for localhost (Ollama / LM Studio)';
       el('cfgOpenaiModel').value = cfg.openaiModel || 'gpt-4o-mini';
       el('cfgSystemPrompt').value = cfg.systemPrompt || '';
+      const inv = el('inviteBotLink');
+      if (cfg.inviteUrl) {
+        inv.href = cfg.inviteUrl;
+        inv.style.display = 'inline';
+      } else {
+        inv.style.display = 'none';
+      }
+      el('localAiMatches').style.display = 'none';
+      el('localAiMatches').innerHTML = '';
       el('settingsError').style.display = 'none';
       el('settingsOk').style.display = 'none';
       syncProviderFields();
       el('settingsModal').style.display = 'flex';
     }
+    el('testTokenBtn').onclick = async () => {
+      el('testTokenBtn').disabled = true;
+      el('settingsError').style.display = 'none';
+      el('settingsOk').style.display = 'none';
+      try {
+        const res = await fetch('/api/test-connection', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ discordToken: el('cfgDiscordToken').value.trim() }),
+        });
+        const data = await res.json();
+        if (data.discord && data.discord.ok) {
+          el('settingsOk').textContent = `Connected to @${data.discord.username} (${data.discord.id})`;
+          el('settingsOk').style.display = 'block';
+          if (data.inviteUrl) {
+            el('inviteBotLink').href = data.inviteUrl;
+            el('inviteBotLink').style.display = 'inline';
+          }
+        } else {
+          el('settingsError').textContent = `Discord check failed: ${(data.discord && data.discord.error) || 'Unknown error'}`;
+          el('settingsError').style.display = 'block';
+        }
+      } catch (err) {
+        el('settingsError').textContent = err.message;
+        el('settingsError').style.display = 'block';
+      } finally {
+        el('testTokenBtn').disabled = false;
+      }
+    };
+    el('detectLocalBtn').onclick = async () => {
+      el('detectLocalBtn').disabled = true;
+      const box = el('localAiMatches');
+      box.innerHTML = '';
+      box.style.display = 'flex';
+      try {
+        const res = await fetch('/api/detect-local');
+        const data = await res.json();
+        const found = Array.isArray(data.found) ? data.found : [];
+        if (found.length === 0) {
+          box.innerHTML = '<span class="field-hint">No local Ollama/LM Studio server found on ports 11434 or 1234.</span>';
+          return;
+        }
+        for (const item of found) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'secondary-btn';
+          btn.style.fontSize = '12px';
+          btn.style.padding = '5px 10px';
+          const firstModel = (item.models && item.models[0]) || 'local-model';
+          btn.textContent = `Use ${item.name} (${firstModel})`;
+          btn.onclick = () => {
+            el('cfgProvider').value = 'openai';
+            syncProviderFields();
+            el('cfgOpenaiBaseUrl').value = item.baseUrl;
+            el('cfgOpenaiModel').value = firstModel;
+            el('settingsOk').textContent = `Selected ${item.name} — click Save & Apply.`;
+            el('settingsOk').style.display = 'block';
+          };
+          box.appendChild(btn);
+        }
+      } catch (err) {
+        box.innerHTML = `<span class="field-hint">${esc(err.message)}</span>`;
+      } finally {
+        el('detectLocalBtn').disabled = false;
+      }
+    };
     el('settingsBtn').onclick = openSettings;
     el('openSettingsInline').onclick = openSettings;
     el('settingsClose').onclick = el('settingsCancel').onclick = () => { el('settingsModal').style.display = 'none'; };

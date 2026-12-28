@@ -14,6 +14,7 @@ const {
   normalizeBaseUrl,
   normalizeProvider,
   estimateCostUsd,
+  getInviteUrl,
   loadConfig,
   getActiveModel,
   hasActiveAiKey,
@@ -849,7 +850,58 @@ Rules:
       }
 
       if (req.method === 'GET' && u.pathname === '/api/config') {
-        return sendJson(res, 200, toPublicConfig(config));
+        return sendJson(res, 200, {
+          ...toPublicConfig(config),
+          inviteUrl: getInviteUrl(state.botUser?.id),
+        });
+      }
+
+      if (req.method === 'GET' && u.pathname === '/api/detect-local') {
+        const candidates = [
+          { name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
+          { name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
+        ];
+        const found = [];
+        for (const c of candidates) {
+          const r = await requestJson('GET', `${c.baseUrl}/models`, {});
+          if (r.status >= 200 && r.status < 300 && Array.isArray(r.json?.data)) {
+            found.push({
+              name: c.name,
+              baseUrl: c.baseUrl,
+              models: r.json.data.map((m) => m.id).filter(Boolean).slice(0, 10),
+            });
+          }
+        }
+        return sendJson(res, 200, { found });
+      }
+
+      if (req.method === 'POST' && u.pathname === '/api/test-connection') {
+        const body = await readBody(req);
+        const tokenToTest =
+          typeof body.discordToken === 'string' && body.discordToken.trim()
+            ? body.discordToken.trim()
+            : config.discordToken;
+        const result = { discord: { ok: false, error: 'Not configured' }, inviteUrl: '' };
+
+        if (tokenToTest) {
+          const dRes = await requestJson('GET', 'https://discord.com/api/v10/users/@me', {
+            Authorization: `Bot ${tokenToTest}`,
+          });
+          if (dRes.status >= 200 && dRes.status < 300 && dRes.json?.id) {
+            result.discord = {
+              ok: true,
+              id: dRes.json.id,
+              username: dRes.json.global_name || dRes.json.username || 'Bot',
+            };
+            result.inviteUrl = getInviteUrl(dRes.json.id);
+          } else {
+            result.discord = {
+              ok: false,
+              error: dRes.json?.message || dRes.error || `HTTP ${dRes.status}`,
+            };
+          }
+        }
+        return sendJson(res, 200, result);
       }
 
       if (req.method === 'POST' && u.pathname === '/api/config') {

@@ -20,6 +20,14 @@ No hardcoded servers, no hardcoded tokens, no cloud backend. Paste your own Disc
 
 Requires Node.js 20+.
 
+**Fastest (no clone):**
+
+```bash
+npx --yes github:n1khy/botdesk
+```
+
+**Or clone locally:**
+
 ```bash
 git clone https://github.com/n1khy/botdesk.git
 cd botdesk

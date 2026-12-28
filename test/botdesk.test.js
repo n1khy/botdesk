@@ -11,6 +11,7 @@ const {
   isSnowflake,
   normalizeBaseUrl,
   estimateCostUsd,
+  getInviteUrl,
   loadConfig,
   hasActiveAiKey,
   toPublicConfig,
@@ -104,6 +105,56 @@ test('formatMsg detects self messages using runtime botId', () => {
   assert.equal(formatted.isBot, true);
   assert.equal(formatted.ts, '12:34');
   assert.equal(formatMsg(msg, '666666666666666666').isSelf, false);
+});
+
+test('getInviteUrl builds valid Discord OAuth2 invite URLs only for snowflakes', () => {
+  assert.equal(getInviteUrl('bad-id'), '');
+  const url = getInviteUrl('123456789012345678');
+  assert.match(url, /^https:\/\/discord\.com\/oauth2\/authorize\?client_id=123456789012345678&permissions=\d+&scope=bot$/);
+});
+
+test('HTTP API supports detect-local and test-connection with mocked transport', async () => {
+  const dir = makeTempDir();
+  const app = createApp({
+    dataDir: path.join(dir, 'data'),
+    envPath: path.join(dir, '.env'),
+    processEnv: {},
+    autoConnect: false,
+    requestJson: async (_method, urlStr) => {
+      if (urlStr === 'http://127.0.0.1:11434/v1/models') {
+        return { status: 200, json: { data: [{ id: 'llama3.2' }] } };
+      }
+      if (urlStr === 'https://discord.com/api/v10/users/@me') {
+        return { status: 200, json: { id: '222222222222222222', username: 'TestBot' } };
+      }
+      return { status: 0, json: null, error: 'offline' };
+    },
+  });
+
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const { port } = app.server.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const detRes = await fetch(`${base}/api/detect-local`);
+    const detData = await detRes.json();
+    assert.equal(detData.found.length, 1);
+    assert.equal(detData.found[0].name, 'Ollama');
+    assert.deepEqual(detData.found[0].models, ['llama3.2']);
+
+    const testRes = await fetch(`${base}/api/test-connection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ discordToken: 'mock-token' }),
+    });
+    const testData = await testRes.json();
+    assert.equal(testData.discord.ok, true);
+    assert.equal(testData.discord.username, 'TestBot');
+    assert.match(testData.inviteUrl, /client_id=222222222222222222/);
+  } finally {
+    app.stopBackground();
+    await new Promise((resolve) => app.server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('HTTP API supports config redaction, toggle, memory validation, and focus clear', async () => {
