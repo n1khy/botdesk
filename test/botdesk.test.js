@@ -121,7 +121,7 @@ test('HTTP API supports detect-local and test-connection with mocked transport',
     processEnv: {},
     autoConnect: false,
     requestJson: async (_method, urlStr) => {
-      if (urlStr === 'http://127.0.0.1:11434/v1/models') {
+      if (/^http:\/\/(127\.0\.0\.1|localhost):11434\/v1\/models$/.test(urlStr)) {
         return { status: 200, json: { data: [{ id: 'llama3.2' }] } };
       }
       if (urlStr === 'https://discord.com/api/v10/users/@me') {

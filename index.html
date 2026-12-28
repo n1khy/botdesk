@@ -462,6 +462,11 @@
         </div>
       </div>
 
+      <div class="field">
+        <label for="cfgPreset">Quick Provider Preset (1-Click)</label>
+        <select id="cfgPreset"><option value="">— Choose a cloud API or local LLM —</option></select>
+      </div>
+
       <div class="row-2">
         <div class="field">
           <label for="cfgProvider">AI Provider</label>
@@ -471,9 +476,18 @@
           </select>
         </div>
         <div class="field">
-          <label for="cfgCooldown">Reply Cooldown (ms)</label>
-          <input id="cfgCooldown" type="number" min="1000" max="300000" step="500" />
+          <label for="cfgReplyMode">Reply Mode</label>
+          <select id="cfgReplyMode">
+            <option value="auto">Smart auto</option>
+            <option value="mentions">Mentions &amp; replies only</option>
+            <option value="manual">Manual only</option>
+          </select>
         </div>
+      </div>
+
+      <div class="field">
+        <label for="cfgCooldown">Reply Cooldown (ms)</label>
+        <input id="cfgCooldown" type="number" min="1000" max="300000" step="500" />
       </div>
 
       <div id="geminiFields" style="display:flex;flex-direction:column;gap:10px;">
@@ -511,7 +525,10 @@
       </div>
 
       <div class="field">
-        <label for="cfgSystemPrompt">System Prompt (Persona)</label>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <label for="cfgSystemPrompt">System Prompt (Persona)</label>
+          <select id="cfgPersona" style="padding:3px 6px;font-size:11px;"><option value="">Persona preset...</option></select>
+        </div>
         <textarea id="cfgSystemPrompt" rows="4" placeholder="Describe how your bot should speak..."></textarea>
       </div>
 
@@ -961,13 +978,57 @@
     }
     el('cfgProvider').onchange = syncProviderFields;
 
+    let cachedPresets = null;
+    async function loadPresetsOnce() {
+      if (cachedPresets) return cachedPresets;
+      try {
+        const res = await fetch('/api/presets');
+        cachedPresets = await res.json();
+        const ps = el('cfgPreset');
+        ps.innerHTML = '<option value="">— Choose a cloud API or local LLM —</option>';
+        for (const p of cachedPresets.providers || []) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.kind === 'local' ? '🖥 ' : '☁ '}${p.name} (${p.defaultModel})`;
+          ps.appendChild(opt);
+        }
+        ps.onchange = () => {
+          const chosen = (cachedPresets.providers || []).find((x) => x.id === ps.value);
+          if (!chosen) return;
+          el('cfgProvider').value = chosen.aiProvider;
+          syncProviderFields();
+          if (chosen.aiProvider === 'gemini') {
+            el('cfgGeminiModel').value = chosen.defaultModel;
+          } else {
+            if (chosen.baseUrl) el('cfgOpenaiBaseUrl').value = chosen.baseUrl;
+            el('cfgOpenaiModel').value = chosen.defaultModel;
+          }
+        };
+        const per = el('cfgPersona');
+        per.innerHTML = '<option value="">Persona preset...</option>';
+        for (const p of cachedPresets.personas || []) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name;
+          per.appendChild(opt);
+        }
+        per.onchange = () => {
+          const chosen = (cachedPresets.personas || []).find((x) => x.id === per.value);
+          if (chosen) el('cfgSystemPrompt').value = chosen.prompt;
+        };
+      } catch {}
+      return cachedPresets;
+    }
+
     async function openSettings() {
+      await loadPresetsOnce();
       const res = await fetch('/api/config');
       const cfg = await res.json();
       currentConfig = cfg;
       el('cfgDiscordToken').value = '';
       el('hintDiscordToken').textContent = cfg.hasDiscordToken ? `Saved (${cfg.discordTokenHint}) — leave blank to keep` : 'Not configured';
       el('cfgProvider').value = cfg.aiProvider || 'gemini';
+      el('cfgReplyMode').value = cfg.replyMode || 'auto';
       el('cfgCooldown').value = cfg.replyCooldownMs || 10000;
       el('cfgGeminiKey').value = '';
       el('hintGeminiKey').textContent = cfg.hasGeminiKey ? `Saved (${cfg.geminiKeyHint}) — leave blank to keep` : 'Not configured';
@@ -1187,6 +1248,7 @@
       try {
         const payload = {
           aiProvider: el('cfgProvider').value,
+          replyMode: el('cfgReplyMode').value,
           replyCooldownMs: parseInt(el('cfgCooldown').value, 10) || 10000,
           geminiModel: el('cfgGeminiModel').value.trim(),
           openaiBaseUrl: el('cfgOpenaiBaseUrl').value.trim(),

@@ -20,6 +20,8 @@ const {
   hasActiveAiKey,
   toPublicConfig,
 } = require('./lib/config');
+const { humanizeDiscordError, normalizeReplyMode, shouldAiReply } = require('./lib/diagnostics');
+const { PROVIDER_PRESETS, PERSONA_PRESETS } = require('./lib/presets');
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
 
@@ -296,8 +298,9 @@ function createApp(options = {}) {
     } else {
       state.botUser = null;
       state.usage.errors += 1;
-      pushLog(`Failed to verify Discord token (HTTP ${res.status})`);
-      setStatus('error', `Invalid Discord token (HTTP ${res.status})`);
+      const hint = humanizeDiscordError(res.status, res.json?.code, res.json?.message || res.error);
+      pushLog(`Failed to verify Discord token: ${hint}`);
+      setStatus('error', hint);
     }
     broadcast('state', getPublicState());
   }
@@ -385,8 +388,9 @@ function createApp(options = {}) {
       );
     } else {
       state.usage.errors += 1;
-      pushLog(`Failed to load channel (${res.status})`);
-      setStatus('error', `Discord API error ${res.status}`);
+      const hint = humanizeDiscordError(res.status, res.json?.code, res.json?.message || res.error);
+      pushLog(`Failed to load channel: ${hint}`);
+      setStatus('error', hint);
     }
     broadcast('state', getPublicState());
   }
@@ -568,9 +572,9 @@ function createApp(options = {}) {
     }
     state.usage.errors += 1;
     broadcast('usage', state.usage);
-    const errMsg = res.json?.message || res.error || `HTTP ${res.status}`;
+    const errMsg = humanizeDiscordError(res.status, res.json?.code, res.json?.message || res.error);
     pushLog(`Send failed (${res.status}): ${errMsg}`);
-    setStatus('error', `Discord send error ${res.status}: ${errMsg}`);
+    setStatus('error', errMsg);
     return { ok: false, error: errMsg };
   }
 
@@ -710,15 +714,20 @@ Rules:
           newHumans.length > 0 &&
           Date.now() - state.lastReplyAt >= config.replyCooldownMs
         ) {
-          const target = newHumans[newHumans.length - 1];
-          const reply = await askAiReply(target);
-          if (reply && state.aiEnabled) {
-            await sendDiscordMessage(reply, target.id, 'AI');
-          } else {
-            setStatus(
-              'idle',
-              state.aiEnabled ? `Watching ${channelName(state.channelId)}` : 'AI paused'
-            );
+          const candidates = newHumans.filter((m) =>
+            shouldAiReply({ replyMode: config.replyMode, msg: m, botId })
+          );
+          if (candidates.length > 0) {
+            const target = candidates[candidates.length - 1];
+            const reply = await askAiReply(target);
+            if (reply && state.aiEnabled) {
+              await sendDiscordMessage(reply, target.id, 'AI');
+            } else {
+              setStatus(
+                'idle',
+                state.aiEnabled ? `Watching ${channelName(state.channelId)}` : 'AI paused'
+              );
+            }
           }
         }
       }
@@ -871,19 +880,18 @@ Rules:
         });
       }
 
+      if (req.method === 'GET' && u.pathname === '/api/presets') {
+        return sendJson(res, 200, { providers: PROVIDER_PRESETS, personas: PERSONA_PRESETS });
+      }
+
       if (req.method === 'GET' && u.pathname === '/api/detect-local') {
-        const candidates = [
-          { name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
-          { name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
-          { name: 'Jan', baseUrl: 'http://127.0.0.1:1337/v1' },
-          { name: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1' },
-          { name: 'LocalAI', baseUrl: 'http://127.0.0.1:8080/v1' },
-        ];
+        const candidates = PROVIDER_PRESETS.filter((p) => p.kind === 'local' && p.baseUrl);
         const results = await Promise.all(
           candidates.map(async (c) => {
             const r = await requestJson('GET', `${c.baseUrl}/models`, {});
             if (r.status >= 200 && r.status < 300 && Array.isArray(r.json?.data)) {
               return {
+                id: c.id,
                 name: c.name,
                 baseUrl: c.baseUrl,
                 models: r.json.data.map((m) => m.id).filter(Boolean).slice(0, 10),
@@ -1009,6 +1017,9 @@ Rules:
         if (typeof body.systemPrompt === 'string') {
           const nextPrompt = body.systemPrompt.trim();
           config.systemPrompt = nextPrompt ? nextPrompt.slice(0, 4000) : DEFAULT_SYSTEM_PROMPT;
+        }
+        if (body.replyMode !== undefined) {
+          config.replyMode = normalizeReplyMode(body.replyMode);
         }
         if (body.replyCooldownMs !== undefined) {
           const ms = parseInt(String(body.replyCooldownMs), 10);
