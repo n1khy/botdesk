@@ -70,6 +70,13 @@ BotDesk includes a zero-dependency local MCP server (`mcp-server.js`) so AI codi
 
 Tools exposed: `botdesk_health`, `botdesk_state`, `botdesk_send`, `botdesk_toggle_ai`, `botdesk_focus`, `botdesk_memory_save`, `botdesk_detect_local_ai`.
 
+## Bundled AI Skills
+
+Ready-to-use `SKILL.md` guides live in [`skills/`](./skills):
+- `botdesk-setup` — health check, local LLM detection, and safe onboarding.
+- `botdesk-chat-operator` — reading context, sending threaded replies, and steering focus.
+- `botdesk-memory-curator` — maintaining clean per-server, per-channel, and per-user notes.
+
 ## Tests
 
 ```bash
