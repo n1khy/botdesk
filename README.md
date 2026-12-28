@@ -14,6 +14,7 @@ No hardcoded servers, no hardcoded tokens, no cloud backend. Paste your own Disc
 - **Voice channels** — join and leave voice channels via Discord Gateway (`op 4`).
 - **Context memory** — optional per-server, per-channel, and per-user notes stored locally via `/api/memory`.
 - **Usage & cost estimates** — tracks requests, token counts, skips, manual sends, errors, and approximate USD spend.
+- **Built-in animated setup guide** — click **Guide ?** in the top bar (or **Watch Setup Guide** on first run) for an auto-playing 4-step visual walkthrough covering bot creation, token testing, server invite, and AI setup.
 - **Local-only security** — binds to `127.0.0.1` by default, saves keys to gitignored `data/config.json` with `0600` permissions, validates Discord snowflake IDs, and never sends raw tokens back to the browser.
 
 ## Quick Start
